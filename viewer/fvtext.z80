@@ -106,7 +106,7 @@ PutTab	LD	(HL),#20
 	INC	L
 	LD	A,L
 	CP	C
-	JR	Z,PutLine3
+	JR	Z,PutCheckEOL
 	AND	#07
 	JR	NZ,PutTab
 	JR	PutLine3
@@ -115,11 +115,14 @@ PutLine2
 	LD	(HL),A
 	LD	A,L
 	CP	C
-	JR	Z,PutLine3
+	JR	Z,PutLineFull
 	INC	L
 PutLine3
 	DJNZ	PutLnLoop
-
+	JR	PutCheckEOL
+PutLineFull
+	DEC	DE		; the byte belongs to the next wrapped line
+PutCheckEOL
 	CALL	TestFPages
 	LD	A,(DE)
 	CP	#0D
@@ -609,6 +612,12 @@ SrchUp2	LD	A,(HL)
 	JR	Z,SrchUpEx
 	CP	#0D
 	JR	Z,SrchUpEx
+	CP	#09
+	JR	NZ,.nextByte
+	LD	A,7
+	ADD	A,LX
+	LD	LX,A
+.nextByte
 	INC	LX
 	INC	C
 	DJNZ	SearchUpLp1

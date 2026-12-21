@@ -56,7 +56,7 @@ TViewLoop
 	JP	Z,ChViewer	;Просмотр в HEX
         CP      #42
         JP      Z,ChCodePage    ;Смена кодовой страницы WIN/DOS/KOI
-	CP	#43
+	CP	#41		; F7
 	JP	Z,PrintFile
 	CP	#54
 	JP	Z,ScrollLeft
@@ -86,6 +86,8 @@ TViewLoop
 	JP	Z,TBegFile	;в начало файла
 	CP	#51		;Ctrl+PageDown
 	JP	Z,TEndFile	;в конец файла
+	CP	#19		; Ctrl+P
+	JP	Z,PrintFile
 	RET 
 ;--------------------------------------------------------------
 HViewLoop
@@ -110,7 +112,7 @@ HViewLoop
 	JP	Z,ChViewer	;Просмотр в тексте
 	CP	#3F		;F5
 	JP	Z,HGoTo		;Переход на адрес пользователя
-	CP	#43
+	CP	#41		; F7
 	JP	Z,PrintFile
 	CP	88		;Стрелка вверх
 	JP	Z,HLineUp
@@ -132,6 +134,8 @@ HViewLoop
 	JP	Z,HBegFile	;в начало файла
 	CP	#51		;Ctrl+PageDown
 	JP	Z,HEndFile	;в конец файла
+	CP	#19		; Ctrl+P
+	JP	Z,PrintFile
 	RET 
 ;[]----------------------------------------------------------[]
 ChViewer
@@ -749,10 +753,6 @@ ASCIIstatus
 	DEFB	#04	;UpRectan
 	DEFW	#0050,#00F2
 	DEFW	#0050,#000E
-	DEFB	#02	;UpRectan
-	DEFW	#0052,#00F3
-	DEFW	#004C,#000C
-	DEFB	#08
 	DEFB	#01	;Text Line
 ASCIIx	DEFW	#005E,#00F5
 	DEFB	#80
@@ -768,18 +768,18 @@ ASCIIm	DEFB	"F2 UnWrap",0
 	DEFW	#0190,#00F2
 	DEFW	#0050,#000E
 	DEFB	#01	;Text Line
-	DEFW	#01A8,#00F5
+	DEFW	#01A6,#00F5
 	DEFB	#80
-	DEFB	"F8 "
-ASCIIenc
-        DEFB	"DOS",0
+	DEFB	"F7 Print",0
 	DEFB	#04	;UpRectan
 	DEFW	#01E0,#00F2
 	DEFW	#0050,#000E
 	DEFB	#01	;Text Line
-	DEFW	#01F6,#00F5
+	DEFW	#01F8,#00F5
 	DEFB	#80
-	DEFB	"F9 Print",0
+	DEFB	"F8 "
+ASCIIenc
+	DEFB	"DOS",0
 	DEFB	#04	;UpRectan
 	DEFW	#0230,#00F2
 	DEFW	#0050,#000E
@@ -834,12 +834,12 @@ HEXstatus
 	DEFB	#80
 	DEFB	"F5 Go to",0
 	DEFB	#04	;UpRectan
-	DEFW	#01E0,#00F2
+	DEFW	#0190,#00F2
 	DEFW	#0050,#000E
 	DEFB	#01	;Text Line
-	DEFW	#01F6,#00F5
+	DEFW	#01A6,#00F5
 	DEFB	#80
-	DEFB	"F9 Print",0
+	DEFB	"F7 Print",0
 	DEFB	#04	;UpRectan
 	DEFW	#0230,#00F2
 	DEFW	#0050,#000E
@@ -1267,8 +1267,8 @@ ASCIItab
     DEFW #0000,#0050,#00F2,#0100,#01,#0000,About,#0000
     DEFW #0050,#00A0,#00F2,#0100,#01,#0000,ChASCIImode,#0000
     DEFW #00A0,#00F0,#00F2,#0100,#01,#0000,ChViewer,#0000
-    DEFW #0190,#01E0,#00F2,#0100,#01,#0000,ChCodePage,#0000
-    DEFW #01E0,#0230,#00F2,#0100,#01,#0000,PrintFile,#0000
+    DEFW #01E0,#0230,#00F2,#0100,#01,#0000,ChCodePage,#0000
+    DEFW #0190,#01E0,#00F2,#0100,#01,#0000,PrintFile,#0000
     DEFW #0230,#0280,#00F2,#0100,#21,#0000,ViewerExit,#0000
     DEFW #8000
 HEXtab
@@ -1279,7 +1279,7 @@ HEXtab
       DEFW #0000,#0050,#00F2,#0100,#01,#0000,About,#0000
       DEFW #00A0,#00F0,#00F2,#0100,#01,#0000,ChViewer,#0000
       DEFW #00F0,#0140,#00F2,#0100,#01,#0000,HGoTo,#0000
-      DEFW #01E0,#0230,#00F2,#0100,#01,#0000,PrintFile,#0000
+      DEFW #0190,#01E0,#00F2,#0100,#01,#0000,PrintFile,#0000
       DEFW #0230,#0280,#00F2,#0100,#21,#0000,ViewerExit,#0000
       DEFW #8000
 AboutTab

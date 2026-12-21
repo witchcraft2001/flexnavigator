@@ -85,6 +85,8 @@ PrnASC	LD	A,(DE)
 	LD	A,H
 	OR	L
 	JR	NZ,PrnASCII
+	CALL	FinishPrint
+	JR	C,PrnASCIIext
 	LD	DE,#0000
 	CALL	NxtPrnProc
 	HALT 
@@ -113,6 +115,8 @@ PrintHEXlp
 	LD	(TempShift),HL
 	JR	PrintHEXlp
 PrintHEXext
+	CALL	FinishPrint
+	JR	C,PrnHEXe
 	OR	A
 	JR	NZ,PrnHEXe
 	LD	DE,#0000
@@ -333,5 +337,33 @@ ProcessPrn
 	DEFW	#0000
 	DEFW	#0000
 	DEFB	#4F
-
-
+; Finish the page and reset the printer (ESC @).
+FinishPrint
+	PUSH	AF
+	PUSH	HL
+	PUSH	BC
+	EXX
+	PUSH	DE
+	LD	A,#0C
+	CALL	PrintCHAR
+	JR	C,.cancel
+	LD	A,#1B
+	CALL	PrintCHAR
+	JR	C,.cancel
+	LD	A,"@"
+	CALL	PrintCHAR
+	JR	C,.cancel
+	POP	DE
+	EXX
+	POP	BC
+	POP	HL
+	POP	AF
+	RET
+.cancel
+	POP	DE
+	EXX
+	POP	BC
+	POP	HL
+	POP	AF
+	SCF
+	RET
