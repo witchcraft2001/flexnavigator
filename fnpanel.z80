@@ -523,9 +523,6 @@ PrnDIRECT
 	CALL	MoveBytes
 	POP	AF
 	OUT	(PAGE1),A
-	LD	B,PanelCol*#10+FileCol
-	LD	C,PanelCol*#10+SFileCol
-	CALL	InsPrnColor
 	IN	A,(YPORT)	;Сохраняем Y порт
 	LD	C,A
 	IN	A,(PAGE1)
@@ -616,9 +613,6 @@ PrintDIR1
 	CALL	MoveBytes
 	POP	AF
 	OUT	(PAGE1),A
-	LD	B,PanelCol*#10+FileCol
-	LD	C,PanelCol*#10+SFileCol
-	CALL	InsPrnColor
 	IN	A,(YPORT)	;Сохраняем Y порт
 	LD	C,A
 	IN	A,(PAGE1)
@@ -763,9 +757,6 @@ PrDIRb2	LD	DE,WorkBuffer+#100
 	CALL	MoveBytes
 	POP	AF
 	OUT	(PAGE1),A
-	LD	B,PanelCol*#10+FileCol
-	LD	C,PanelCol*#10+SFileCol
-	CALL	InsPrnColor
 	IN	A,(YPORT)	;Сохраняем Y порт
 	LD	C,A
 	IN	A,(PAGE1)
@@ -943,166 +934,99 @@ EmptyFile2
 	DEFB	#00
 	DEFS	#24," "
 
-InsPrnColor
-	LD	HL,PrnINKd1	;INK буфер
-	LD	DE,PrnPAPd1	;PAPER буфер
-	PUSH	BC
-	LD	A,B
-	PUSH	AF
-	AND	#0F		;INK
-	LD	C,A
-	RLCA 
-	RLCA 
-	RLCA 
-	RLCA 
-	OR	C
-	CPL 
-	LD	B,#08
-	LD	(HL),A
-	INC	HL
-	DJNZ	$-2
-	LD	B,A
-	POP	AF
-	AND	#F0		;PAPER
-	LD	C,A
-	RRCA 
-	RRCA 
-	RRCA 
-	RRCA 
-	OR	C
-	XOR	B		;XOR с INK
-	LD	B,#08
-	LD	(DE),A
-	INC	DE
-	DJNZ	$-2
-	POP	BC
-	LD	HL,PrnINKd2	;INK буфер
-	LD	DE,PrnPAPd2	;PAPER буфер
-	LD	A,C
-	PUSH	AF
-	AND	#0F		;INK
-	LD	C,A
-	RLCA 
-	RLCA 
-	RLCA 
-	RLCA 
-	OR	C
-	CPL 
-	LD	B,#08
-	LD	(HL),A
-	INC	HL
-	DJNZ	$-2
-	LD	B,A
-	POP	AF
-	AND	#F0		;PAPER
-	LD	C,A
-	RRCA 
-	RRCA 
-	RRCA 
-	RRCA 
-	OR	C
-	XOR	B		;XOR с INK
-	LD	B,#08
-	LD	(DE),A
-	INC	DE
-	DJNZ	$-2
-	RET 
+; Both file panels use the same palette indices for unmarked and marked names.
+NameMask1	DEFS	8,(PanelCol ^ FileCol)*#11
+NamePaper1	DEFS	8,PanelCol*#11
+NameMask2	DEFS	8,(PanelCol ^ SFileCol)*#11
+NamePaper2	DEFS	8,PanelCol*#11
 
-PrnINKd1 DEFS	 8,0
-PrnPAPd1 DEFS	 8,0
-PrnINKd2 DEFS	 8,0
-PrnPAPd2 DEFS	 8,0
-
+; Print a counted file name in an already mapped video window. The first
+; byte selects the colour. Embedded 02 / 03 switch it; 01 is a half-space.
 PrintName
-	LD	LY,C		;Y координата
+	LD	LY,C
 	LD	A,(HL)
 	INC	HL
 	PUSH	DE
-	EXX 
-	LD	HL,PrnPAPd1	;INK буфер
-	LD	DE,PrnINKd1	;PAPER буфер
-	OR	A
-	JR	Z,$+8
-	LD	HL,PrnPAPd2	;INK буфер
-	LD	DE,PrnINKd2	;PAPER буфер
+	EXX
+	CALL	SetNameColors
 	POP	BC
 	SRL	B
 	RR	C
 	SET	6,B
-	EXX 
-	DI 
+	EXX
+	DI
 	IN	A,(PAGE0)
 	PUSH	AF
 	LD	A,(FONTpage)
 	OUT	(PAGE0),A
 	LD	A,B
-	LD	C,L		;Адрес строки
+	LD	C,L
 	LD	B,H
 	LD	D,D
-	LD	H,#08
+	LD	H,8
 	LD	B,B
-PTxtLnD	EX	AF,AF'
+.next
+	EX	AF,AF'
+.read
 	LD	A,(BC)
 	INC	BC
 	CP	#03
-	JR	NZ,PTxtLD0
-	EXX 
-	LD	HL,PrnPAPd1	;INK буфер
-	LD	DE,PrnINKd1	;PAPER буфер
-	EXX 
-	JR	PTxtLD1-2
-PTxtLD0	CP	#02
-	JR	NZ,PTxtLD1
-	EXX 
-	LD	HL,PrnPAPd2	;INK буфер
-	LD	DE,PrnINKd2	;PAPER буфер
-	EXX 
+	JR	NZ,.notNormal
+	XOR	A
+	EXX
+	CALL	SetNameColors
+	EXX
+	JR	.read
+.notNormal
+	CP	#02
+	JR	NZ,.draw
+	EXX
+	CALL	SetNameColors
+	EXX
 	LD	A,(BC)
 	INC	BC
-PTxtLD1	PUSH	BC
+.draw
+	PUSH	BC
+	LD	B,2
 	CP	#01
-	LD	B,#04
-	JR	NZ,PTxtLD2
-	LD	B,#02
-	LD	A,#20
-PTxtLD2	LD	L,A
+	JR	Z,.blank
+	CP	" "
+	JR	NZ,.glyph
+	LD	B,4
+	JR	.blank
+.glyph
+	LD	L,A
 	LD	H,high Font-#C0
 	LD	E,(HL)
 	INC	H
 	LD	A,(HL)
 	ADD	A,high Font-#C0
 	LD	D,A
-	LD	HL,#0008
+	LD	HL,8
 	EX	DE,HL
-PrnName1
-	LD	L,L
-	LD	A,(HL)
-	LD	B,B
-	EXX 
-	LD	A,LY
-	OUT	(YPORT),A
-	LD	L,L
-	OR	(HL)
-	LD	B,B
-	EX	DE,HL
-	LD	L,L
-	XOR	(HL)
-	LD	A,A
-	LD	(BC),A
-	LD	B,B
-	EX	DE,HL
-	INC	BC
-	EXX 
-	ADD	HL,DE
-	DJNZ	PrnName1
+	CALL	PrintFixedMaskedColumns
+	JR	.advance
+.blank
+	CALL	PrintBlankColumns
+.advance
 	POP	BC
 	EX	AF,AF'
 	DEC	A
-	JR	NZ,PTxtLnD
+	JR	NZ,.next
 	POP	AF
 	OUT	(PAGE0),A
-	EI 
-	RET 
+	EI
+	RET
+
+SetNameColors
+	LD	HL,NameMask1
+	LD	DE,NamePaper1
+	OR	A
+	RET	Z
+	LD	HL,NameMask2
+	LD	DE,NamePaper2
+	RET
+
 PositTAB1
 CNT=#3F
 	DUP     #11

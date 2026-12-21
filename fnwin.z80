@@ -141,214 +141,191 @@ WinType
 	DEFB	#00
 WinBuffer
 	DEFS	#40,0
-;--------------------------------------------------------------
-;Процедура сохранения прямоугольной плоскости в	буфер
+; Save and restore window backgrounds in row order. With the Y port fixed,
+; the accelerator transfers a span between video RAM and a buffer page.
 SaveRect
-	DI 
-	LD	C,#83
-	PUSH	IY
-	RST	#30
-	POP	IY
-	IN	A,(PAGE3)
-	PUSH	AF
-	IN	A,(PAGE1)
-	PUSH	AF
-	LD	A,#50
-	OUT	(PAGE1),A
-	LD	HL,(WinFree)
-	LD	A,H
-	AND	#C0
-	RLCA 
-	RLCA 
-	EXX 
-	LD	HL,BuffPg1
-	ADD	A,L
-	LD	L,A
-	JR	NC,$+3
-	INC	H
-	LD	A,(HL)
-	OUT	(PAGE3),A
-	EXX 
-	LD	A,H
-	OR	#C0
-	LD	H,A
-
-	LD	DE,(WinPositX)
-	SET	6,D
+	LD	A,#7E				; LD A,(HL), video to buffer
+	LD	(CopyWindowRect.read),A
+	LD	A,#12				; LD (DE),A
+	LD	(CopyWindowRect.write),A
+	LD	HL,(WinPositX)
 	LD	A,(WinPositY)
-	LD	HX,A
-	LD	A,(WinLenY)
-	LD	LX,A
-	LD	(SavLen1+1),A
-	LD	D,D
-SavLen1	LD	A,#00
-	LD	B,B
-
 	LD	BC,(WinLenX)
-SavRect	PUSH	BC
-	LD	B,#00
-	LD	C,LX
-	PUSH	HL
-	ADC	HL,BC
-	POP	HL
-	JR	Z,$+4
-	JR	NC,SavRec1
-	LD	HL,#C000
-	EXX 
-	INC	HL
-	LD	A,(HL)
-	OUT	(PAGE3),A
-	EXX 
-SavRec1	LD	A,HX
-	OUT	(YPORT),A
-	LD	A,A
-	LD	A,(DE)
-	LD	B,B
-	LD	L,L
-	LD	(HL),A
-	LD	B,B
-	ADD	HL,BC
-	POP	BC
-	INC	DE
-	DEC	BC
-	LD	A,B
-	OR	C
-	JR	NZ,SavRect
-	EI 
-	POP	AF
-	OUT	(PAGE1),A
-	POP	AF
-	OUT	(PAGE3),A
-	LD	A,H
-	AND	#3F
-	LD	H,A
-	EXX 
-	LD	A,L
-	SUB	low BuffPg1
-	EXX 
-	RRCA 
-	RRCA 
-	OR	H
-	LD	H,A
-	LD	(WinFree),HL
+	LD	IX,(WinLenY)
+	LD	DE,(WinFree)
+	CALL	CopyWindowRect
+	LD	(WinFree),DE
 	LD	HL,EquipWin
 	INC	(HL)
-	RET 
-;[]----------------------------------------------------------[]
-;Процедура восстановления прямоугольной	плоскости
+	RET
+
 RestRect
 	LD	HL,EquipWin
 	LD	A,(HL)
 	OR	A
 	RET	Z
 	DEC	(HL)
-	HALT 
-	DI 
+	LD	A,#1A				; LD A,(DE), buffer to video
+	LD	(CopyWindowRect.read),A
+	LD	A,#77				; LD (HL),A
+	LD	(CopyWindowRect.write),A
+	LD	A,(HL)
+	LD	L,A
+	LD	H,0
+	ADD	HL,HL
+	LD	E,L
+	LD	D,H
+	ADD	HL,HL
+	ADD	HL,HL
+	ADD	HL,DE
+	LD	DE,WinBuffer
+	ADD	HL,DE
+	LD	E,(HL)
+	INC	HL
+	LD	D,(HL)
+	INC	HL
+	PUSH	DE				; X
+	LD	A,(HL)
+	INC	HL
+	INC	HL
+	LD	C,(HL)
+	INC	HL
+	LD	B,(HL)
+	INC	HL
+	LD	E,(HL)
+	INC	HL
+	LD	D,(HL)
+	INC	HL
+	PUSH	DE
+	POP	IX				; Height
+	LD	E,(HL)
+	INC	HL
+	LD	D,(HL)
+	LD	(WinFree),DE
+	POP	HL
+	; Fall through to copy the window back from its saved buffer offset.
+
+; HL = packed X, A = Y, BC = packed width, IX = height, DE = buffer offset.
+; Returns the new buffer offset in DE.
+CopyWindowRect
+	LD	(.y+1),A
+	DI
+	EXX
 	LD	C,#83
 	PUSH	IY
 	RST	#30
 	POP	IY
+	EXX
 	IN	A,(PAGE3)
 	PUSH	AF
 	IN	A,(PAGE1)
 	PUSH	AF
 	LD	A,#50
 	OUT	(PAGE1),A
-	LD	HL,WinBuffer
-	LD	A,(EquipWin)
-	ADD	A,A
+	PUSH	IY
+	LD	IY,BuffPg1
+	LD	A,D
+	RLCA
+	RLCA
+	AND	#03
+	EXX
 	LD	C,A
-	ADD	A,A
-	ADD	A,A
-	ADD	A,C
-	ADD	A,L
-	LD	L,A
-	JR	NC,$+3
-	INC	H
-	LD	E,(HL)
-	INC	HL
-	LD	D,(HL)
-	INC	HL
+	LD	B,0
+	ADD	IY,BC
+	EXX
+	LD	A,(IY)
+	OUT	(PAGE3),A
 	SET	6,D
-	LD	A,(HL)
-	INC	HL
-	INC	HL
-	LD	HX,A
-	LD	C,(HL)
-	INC	HL
-	LD	B,(HL)
-	INC	HL
-	LD	A,(HL)
-	INC	HL
-	INC	HL
-	LD	(RstLen1+1),A
-	LD	LX,A
-	LD	A,(HL)
-	INC	HL
-	LD	H,(HL)
-	LD	L,A
-	LD	(WinFree),HL
-	LD	A,H
-	AND	#C0
-	RLCA 
-	RLCA 
-	EXX 
-	LD	HL,BuffPg1
-	ADD	A,L
-	LD	L,A
-	JR	NC,$+3
-	INC	H
-	LD	A,(HL)
-	OUT	(PAGE3),A
-	EXX 
-	LD	A,H
-	OR	#C0
-	LD	H,A
-
-	LD	D,D
-RstLen1	LD	A,#00
-	LD	B,B
-
-RstRect	PUSH	BC
-	LD	B,#00
-	LD	C,LX
+	SET	7,D
+	SET	6,H
+.row
+	PUSH	BC
 	PUSH	HL
-	ADC	HL,BC
-	POP	HL
-	JR	Z,$+4
-	JR	NC,RstRec1
-	LD	HL,#C000
-	EXX 
-	INC	HL
-	LD	A,(HL)
-	OUT	(PAGE3),A
-	EXX 
-RstRec1	LD	L,L
-	LD	A,(HL)
-	LD	B,B
-	LD	A,HX
+.y	LD	A,0
 	OUT	(YPORT),A
-	LD	A,A
+	INC	A
+	LD	(.y+1),A
+.chunk
+	LD	A,B
+	OR	A
+	LD	A,C
+	JR	NZ,.wide
+	CP	161
+	JR	C,.limitPage
+.wide
+	LD	A,160
+.limitPage
+	PUSH	BC
+	LD	C,A
+	LD	A,D
+	INC	A
+	JR	NZ,.span
+	LD	A,E
+	NEG
+	JR	Z,.span				; 256 bytes left in this page
+	CP	C
+	JR	NC,.span
+	LD	C,A
+.span
+	LD	A,C
+	LD	(.size+1),A
+	LD	B,0
+	LD	D,D
+.size	LD	A,0
+	LD	L,L				; Horizontal block copy
+.read
+	LD	A,(HL)
+.write
 	LD	(DE),A
 	LD	B,B
 	ADD	HL,BC
+	EX	DE,HL
+	ADD	HL,BC
+	EX	DE,HL
+	JR	NC,.samePage
+	LD	D,#C0
+	INC	IY
+	LD	A,(IY)
+	OUT	(PAGE3),A
+.samePage
+	LD	A,C
 	POP	BC
-	INC	DE
-	DEC	BC
+	NEG
+	ADD	A,C				; Carry means no borrow from the high byte
+	LD	C,A
+	JR	C,.countReady
+	DEC	B
+.countReady
 	LD	A,B
 	OR	C
-	JR	NZ,RstRect
-	EI 
+	JR	NZ,.chunk
+	POP	HL
+	POP	BC
+	DEC	IX
+	LD	A,HX
+	OR	LX
+	JR	NZ,.row
+	LD	A,LY
+	SUB	low BuffPg1
+	RRCA
+	RRCA
+	AND	#C0
+	RES	6,D
+	RES	7,D
+	OR	D
+	LD	D,A
+	POP	IY
 	POP	AF
 	OUT	(PAGE1),A
 	POP	AF
 	OUT	(PAGE3),A
-	RET 
+	EI
+	RET
+
 ;[]==========================================================[]
 ;Процедура черчения прямоугольной площади окна
 PutRectan
-	HALT 
-	DI 
+	DI
 	LD	C,#83
 	PUSH	IY
 	RST	#30
@@ -357,57 +334,159 @@ PutRectan
 	PUSH	AF
 	LD	A,#50
 	OUT	(PAGE1),A
-	LD	HL,(WinPositX)	;поз. окна
+
+	LD	HL,(WinPositX)
 	SET	6,H
-	LD	A,(WinLenY)	;длина окна -(подсветка+тень)
-	SUB	#02
-	LD	(TmpLen1+1),A
 	LD	A,(WinPositY)
 	LD	D,A
-	OUT	(YPORT),A
+	LD	BC,(WinLenX)
 	LD	E,#FF
-	LD	(HL),E
-	INC	A
 	OUT	(YPORT),A
+	CALL	FillVideoRow
+	LD	A,(WinLenY)
+	DEC	A
+	ADD	A,D
+	OUT	(YPORT),A
+	LD	E,#77
+	CALL	FillVideoRow
+	LD	(HL),#F7
+
+	; Draw the two bevels and the interior between them.
+	INC	D
+	LD	A,(WinLenY)
+	SUB	2
+	JR	Z,.corners
+	LD	E,#FF
+	CALL	FillVideoColumn
+	DEC	BC
+	PUSH	HL
+	ADD	HL,BC
+	LD	E,#77
+	CALL	FillVideoColumn
+	POP	HL
+	INC	HL
+	DEC	BC
+	LD	E,#88
+	CALL	FillVideoRect
+.corners
+	LD	HL,(WinPositX)
+	SET	6,H
 	LD	BC,(WinLenX)
 	DEC	BC
-	DEC	BC
-	LD	D,D
-TmpLen1	LD	A,#00
-	LD	E,E
-	LD	(HL),E
-	LD	B,B
+	ADD	HL,BC
+	LD	A,(WinPositY)
+	OUT	(YPORT),A
 	LD	(HL),#F7
-	INC	HL
-	LD	E,#88
-PtRect1	LD	A,D
+	POP	AF
+	OUT	(PAGE1),A
+	EI
+	RET
+
+; Fill a packed-pixel row, at most 320 bytes. HL, BC and DE are preserved.
+; Split wide spans into the same 160-byte blocks used by GFX640.
+FillVideoRow
+	LD	A,B
+	OR	C
+	RET	Z
+	LD	A,B
+	OR	A
+	JR	NZ,.wide
+	LD	A,C
+	CP	161
+	JR	C,.chunk
+.wide
+	PUSH	HL
+	LD	A,160
+	CALL	.chunk
+	PUSH	BC
+	LD	BC,160
+	ADD	HL,BC
+	POP	BC
+	LD	A,C
+	SUB	160
+	CALL	.chunk
+	POP	HL
+	RET
+.chunk
+	LD	(.size+1),A
+	LD	D,D				; Load accelerator block size
+.size	LD	A,0
+	LD	C,C				; Fill horizontally
+	LD	(HL),E
+	LD	B,B				; Leave the accelerator idle
+	RET
+
+; HL = VRAM column, D = y, E = color, A = height (0 = 256).
+; Returns A unchanged so the caller can draw another column at this height.
+FillVideoColumn
+	LD	(VideoColumnSize+1),A
+	LD	A,D
 	OUT	(YPORT),A
-	LD	(HL),#FF
-	INC	A
+	LD	D,D
+VideoColumnSize
+	LD	A,0
+	LD	B,B
+	LD	E,E
+	LD	(HL),E
+	LD	B,B
+	RET
+
+; HL = VRAM address, BC = packed width, D = y, E = color, A = height
+; (0 = 256). Use the orientation requiring fewer accelerator commands.
+FillVideoRect
+	LD	(.height+1),A
+	LD	A,B
+	OR	C
+	RET	Z
+	PUSH	BC
+	LD	A,B
+	OR	A
+	JR	NZ,.twoChunks
+	LD	A,C
+	CP	161
+	JR	C,.compare
+.twoChunks
+	INC	BC
+	SRL	B
+	RR	C
+.compare
+.height	LD	A,0
+	OR	A
+	JR	Z,.vertical
+	CP	C
+	JR	NC,.vertical
+	POP	BC
+	PUSH	IX
+	LD	HX,A
+.row
+	LD	A,D
+	OUT	(YPORT),A
+	CALL	FillVideoRow
+	INC	D
+	DEC	HX
+	JR	NZ,.row
+	POP	IX
+	RET
+.vertical
+	POP	BC
+	LD	(VideoRectSize+1),A
+	LD	D,D
+VideoRectSize
+	LD	A,0
+	LD	B,B
+VideoRectColumn
+	LD	A,D
 	OUT	(YPORT),A
 	LD	E,E
 	LD	(HL),E
 	LD	B,B
-	LD	(HL),#77
 	INC	HL
 	DEC	BC
 	LD	A,B
 	OR	C
-	JR	NZ,PtRect1
-	LD	A,D
-	OUT	(YPORT),A
-	LD	(HL),#F7
-	INC	A
-	OUT	(YPORT),A
-	LD	E,#77
-	LD	E,E
-	LD	(HL),E
-	LD	B,B
-	LD	(HL),E
-	EI 
-	POP	AF
-	OUT	(PAGE1),A
-	RET 
+	JR	NZ,VideoRectColumn
+	RET
+
 ;[]===========================================================[]
 PutTxtLine
 	LD	HL,(WinPositX)
@@ -466,37 +545,28 @@ PutHeadPlc
 	LD	A,(IY+#00)
 	INC	IY
 	INC	IY
-	LD	(TmpLen2+1),A
+	LD	D,A
 	LD	A,(IY+#00)
 	AND	#0F
-	RLCA 
-	RLCA 
-	RLCA 
-	RLCA 
+	RLCA
+	RLCA
+	RLCA
+	RLCA
 	OR	(IY+#00)
-	LD	D,A
+	LD	E,A
 	INC	IY
 	IN	A,(PAGE1)
 	PUSH	AF
 	LD	A,#50
 	OUT	(PAGE1),A
-	LD	D,D
-TmpLen2	LD	A,#00
-	LD	B,B
-PtHead1	LD	A,LX
-	OUT	(YPORT),A
-	LD	E,E
-	LD	(HL),D
-	LD	B,B
-	INC	HL
-	DEC	BC
-	LD	A,B
-	OR	C
-	JR	NZ,PtHead1
-	EI 
+	LD	A,D
+	LD	D,LX
+	CALL	FillVideoRect
 	POP	AF
 	OUT	(PAGE1),A
-	RET 
+	EI
+	RET
+
 ;[]===========================================================[]
 PutDRectan
 	LD	HL,(WinPositX)
@@ -521,9 +591,6 @@ PutDRectan
 	SRL	B
 	RR	C
 	DEC	BC
-	LD	A,C
-	DEC	A
-	LD	(TmpLen4+1),A
 	LD	A,(IY+#00)
 	INC	IY
 	INC	IY
@@ -564,24 +631,20 @@ TmpLen3	LD	A,#00
 	LD	(HL),E
 	POP	HL
 	INC	HL
+	DEC	BC
 	LD	A,LX
 	OUT	(YPORT),A
 	LD	E,#77
-	LD	D,D
-TmpLen4	LD	A,#00
-	LD	C,C
-	LD	(HL),E
-	LD	B,B
+	CALL	FillVideoRow
 	LD	A,HX
 	OUT	(YPORT),A
 	LD	E,#FF
-	LD	C,C
-	LD	(HL),E
-	LD	B,B
-	EI 
+	CALL	FillVideoRow
 	POP	AF
 	OUT	(PAGE1),A
-	RET 
+	EI
+	RET
+
 ;[]===========================================================[]
 PutURectan
 	LD	HL,(WinPositX)
@@ -606,9 +669,6 @@ PutURectan
 	SRL	B
 	RR	C
 	DEC	BC
-	LD	A,C
-	DEC	A
-	LD	(TmpLen6+1),A
 	LD	A,(IY+#00)
 	INC	IY
 	INC	IY
@@ -649,24 +709,20 @@ TmpLen5	LD	A,#00
 	LD	(HL),E
 	POP	HL
 	INC	HL
+	DEC	BC
 	LD	A,LX
 	OUT	(YPORT),A
 	LD	E,#FF
-	LD	D,D
-TmpLen6	LD	A,#00
-	LD	C,C
-	LD	(HL),E
-	LD	B,B
+	CALL	FillVideoRow
 	LD	A,HX
 	OUT	(YPORT),A
 	LD	E,#77
-	LD	C,C
-	LD	(HL),E
-	LD	B,B
-	EI 
+	CALL	FillVideoRow
 	POP	AF
 	OUT	(PAGE1),A
-	RET 
+	EI
+	RET
+
 ;[]===========================================================[]
 PutButton
 	LD	HL,(WinPositX)
@@ -723,41 +779,25 @@ PutHorizLine
 	INC	IY
 	SRL	B
 	RR	C
-	LD	E,#77
-	PUSH	HL
-	CALL	HorizLn
-	POP	HL
-	INC	LX
-	LD	E,#FF
-HorizLn	DI 
+	DI
 	IN	A,(PAGE1)
 	PUSH	AF
 	LD	A,#50
 	OUT	(PAGE1),A
 	LD	A,LX
 	OUT	(YPORT),A
-	LD	A,B
-	OR	A
-	JR	Z,HorLn1
-	LD	D,D
-TmpLen7	LD	A,#00
-	LD	B,B
-	LD	C,C
-	LD	(HL),E
-	LD	B,B
-	INC	H
-HorLn1	LD	A,C
-	LD	(TmpLen8+1),A
-	LD	D,D
-TmpLen8	LD	A,#00
-	LD	B,B
-	LD	C,C
-	LD	(HL),E
-	LD	B,B
-	EI 
+	LD	E,#77
+	CALL	FillVideoRow
+	LD	A,LX
+	INC	A
+	OUT	(YPORT),A
+	LD	E,#FF
+	CALL	FillVideoRow
 	POP	AF
 	OUT	(PAGE1),A
-	RET 
+	EI
+	RET
+
 ;[]===========================================================[]
 PutVertLine
 	LD	HL,(WinPositX)
@@ -966,15 +1006,17 @@ InvertRectan
 	RRCA 
 	RRCA 
 	OR	HY
-	LD	C,A
-	EXX 
+	LD	(InvLnLp.putOther+1),A
+	LD	A,D
+	LD	(InvLnLp.putPaper+1),A
+	LD	A,E
+	LD	(InvLnLp.putMixed+1),A
+	LD	A,B
+	LD	(InvLnLp.putInk+1),A
+	EXX
 PrnInvLp
 	LD	A,LY
 	OUT	(YPORT),A
-	PUSH	HL
-	EXX 
-	POP	HL
-	EXX 
 	PUSH	HL
 	PUSH	BC
 	CALL	InvLnLp
@@ -988,39 +1030,38 @@ PrnInvLp
 	POP	AF
 	OUT	(YPORT),A
 	POP	IY
-	RET 
+	RET
 
-InvLnLp	LD	A,(HL)
-	INC	HL
+; Read and modify pixels in place. Keep the four replacement bytes in
+; the instructions to avoid an EXX and a second pointer for each byte.
+InvLnLp
+	LD	A,(HL)
 	CP	D
-	JR	NZ,CmpInv2
-	EXX 
-	LD	(HL),D
+	JR	NZ,.mixed
+.putPaper
+	LD	(HL),0
 	INC	HL
-	EXX 
 	DJNZ	InvLnLp
-	RET 
-CmpInv2	CP	E
-	JR	NZ,CmpInv3
-	EXX 
-	LD	(HL),E
+	RET
+.mixed
+	CP	E
+	JR	NZ,.ink
+.putMixed
+	LD	(HL),0
 	INC	HL
-	EXX 
 	DJNZ	InvLnLp
-	RET 
-CmpInv3	CP	HX
-	JR	NZ,SetInv4
-	EXX 
-	LD	(HL),B
+	RET
+.ink
+	CP	HX
+	JR	NZ,.other
+.putInk
+	LD	(HL),0
 	INC	HL
-	EXX 
 	DJNZ	InvLnLp
-	RET 
-SetInv4	EXX 
-	LD	(HL),C
+	RET
+.other
+.putOther
+	LD	(HL),0
 	INC	HL
-	EXX 
 	DJNZ	InvLnLp
-	RET 
-
-
+	RET

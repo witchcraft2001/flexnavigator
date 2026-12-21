@@ -96,9 +96,6 @@ ScrlDn1	BIT	0,(IY+ViewFlg)
 	LDIR 
 	POP	AF
 	OUT	(PAGE1),A
-	LD	B,PanelCol*#10+FileCol
-	LD	C,PanelCol*#10+SFileCol
-	CALL	InsPrnColor
 	CALL	ResInvert
 	PUSH	IY
 	IN	A,(YPORT)	;Сохраняем Y порт
@@ -218,9 +215,6 @@ ScrlDnP
 	LD	(DE),A
 	INC	DE
 	CALL	GetTime
-	LD	B,PanelCol*#10+FileCol
-	LD	C,PanelCol*#10+SFileCol
-	CALL	InsPrnColor
 	CALL	ResInvert
 	PUSH	IY
 	IN	A,(YPORT)	;Сохраняем Y порт
@@ -306,9 +300,6 @@ ScrDdn2	LD	DE,WorkBuffer+#100
 	LD	HL,WorkBuffer+#100
 	LD	DE,WorkBuffer+#200
 	CALL	MakeTreeLine
-	LD	B,PanelCol*#10+FileCol
-	LD	C,PanelCol*#10+SFileCol
-	CALL	InsPrnColor
 	CALL	ResInvert
 	PUSH	IY
 	IN	A,(YPORT)	;Сохраняем Y порт
@@ -438,9 +429,6 @@ ScrlUp1	BIT	0,(IY+ViewFlg)
 	LDIR 
 	POP	AF
 	OUT	(PAGE1),A
-	LD	B,PanelCol*#10+FileCol
-	LD	C,PanelCol*#10+SFileCol
-	CALL	InsPrnColor
 	CALL	ResInvert
 	PUSH	IY
 	IN	A,(YPORT)	;Сохраняем Y порт
@@ -561,9 +549,6 @@ ScrlUpP
 	LD	(DE),A
 	INC	DE
 	CALL	GetTime
-	LD	B,PanelCol*#10+FileCol
-	LD	C,PanelCol*#10+SFileCol
-	CALL	InsPrnColor
 	CALL	ResInvert
 	PUSH	IY
 	IN	A,(YPORT)	;Сохраняем Y порт
@@ -649,9 +634,6 @@ ScrDup1	PUSH	BC
 	LD	HL,WorkBuffer+#100
 	LD	DE,WorkBuffer+#200
 	CALL	MakeTreeLine
-	LD	B,PanelCol*#10+FileCol
-	LD	C,PanelCol*#10+SFileCol
-	CALL	InsPrnColor
 	CALL	ResInvert
 	PUSH	IY
 	IN	A,(YPORT)	;Сохраняем Y порт

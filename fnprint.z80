@@ -301,339 +301,404 @@ PrRngCE	POP	AF
 ;		(конец строки -	0)
 PrnTxtLnIFF
 	PUSH	IY
-	LD	LY,C		;Y координата
-	LD	B,A
-	IN	A,(YPORT)	;Сохраняем Y порт
 	PUSH	AF
-	IN	A,(PAGE1)
-	LD	HY,A
-	DI 
-	EXX 
+	PUSH	HL
+	LD	HL,PrintIFFChar
+	JR	PrintZeroTerminated
+PrnTxtLnNorm
+	PUSH	IY
+	PUSH	AF
+	PUSH	HL
+	LD	HL,PrintFixedChar
+PrintZeroTerminated
+	LD	(PrintChar+1),HL
+	LD	HL,NextPrintChar
+	LD	A,#C3				; JP NextPrintChar
+	JR	StartPrintLine
+PrnTxtLnNormC
+	PUSH	IY
+	LD	HY,B				; 0 denotes 256 characters
+	PUSH	AF
+	PUSH	HL
+	LD	A,H
+	LD	HL,PrintCountedChar
+	LD	(PrintChar+1),HL
+	LD	HL,NextPrintChar
+	CP	#FF
+	JR	Z,.counted
+	BIT	7,A
+	JR	Z,.counted
+	; At most 256 bytes in the upper windows, with no wrap into PAGE0.
+	LD	HL,NextPrintCountedChar
+.counted
+	LD	A,#C2				; JP NZ,NextPrintCountedChar
+
+; HL = source, DE = pixel X, C = Y, A = PAPER/INK. The counted entry
+; also takes B = length. HL returns the first byte after the printed text.
+StartPrintLine
+	LD	(PrintNextJump+1),HL
+	LD	(PrintNextJump),A
+	POP	HL
+	POP	AF
+	LD	LY,C
+	LD	B,A
+	DI
+	IN	A,(YPORT)
+	PUSH	AF
+	EXX
 	LD	C,#83
 	RST	#30
-	EXX 
-	CALL	InsPrintColor
-	PUSH	DE		;X координата
-	EXX 
+	EXX
+	CALL	PreparePrintColors
+
+	PUSH	DE
+	EXX
 	POP	BC
 	SRL	B
 	RR	C
 	SET	6,B
-	LD	HL,PrnPAPp	;PAPER буфер
-	LD	DE,PrnINKp	;INK буфер
-	EXX 
-	LD	C,L		;Адрес строки
+	LD	HL,PrintMask
+	LD	DE,PrintPaper
+	EXX
+	LD	C,L
 	LD	B,H
-;Итак:
-;	BC - Aдрес строки
-;      'HL - буфер PAPER
-;      'DE - буфер INK
-;      'BC - X координата печати в видео ОЗУ
-;	LY - Y координата печати
-
 	IN	A,(PAGE0)
-	PUSH	AF
+	LD	(ReadPrintPage0+1),A
+	IN	A,(PAGE1)
+	LD	(ReadPrintPage1+1),A
 	LD	A,(FONTpage)
 	OUT	(PAGE0),A
+	LD	A,#50
+	OUT	(PAGE1),A
 	LD	D,D
-	LD	A,#08
+	LD	A,8
 	LD	B,B
+	OR	A
+	JR	PrintNextJump
+
+NextPrintChar
+	BIT	7,B
+	JR	Z,ReadBankedPrintChar
 	LD	A,(BC)
 	INC	BC
+PrintChar
+	JP	PrintIFFChar
+
+; Keep the font and VRAM mapped for strings in the upper 32 KiB.
+; A string in either lower window can cross banks at any byte.
+ReadBankedPrintChar
+	BIT	6,B
+	JR	NZ,ReadPrintPage1
+ReadPrintPage0
+	LD	A,0
+	OUT	(PAGE0),A
+	LD	A,(BC)
+	INC	BC
+	EX	AF,AF'
+	LD	A,(FONTpage)
+	OUT	(PAGE0),A
+	EX	AF,AF'
+	JR	PrintChar
+ReadPrintPage1
+	LD	A,0
+	OUT	(PAGE1),A
+	LD	A,(BC)
+	INC	BC
+	EX	AF,AF'
+	LD	A,#50
+	OUT	(PAGE1),A
+	EX	AF,AF'
+	JR	PrintChar
+
+PrintIFFChar
 	OR	A
-	JR	Z,PrnIFFe
-PrnIFFloop
+	JR	Z,EndPrintLine
+	PUSH	BC
 	LD	L,A
 	LD	H,high IFFFont-#C0
-	PUSH	BC
-	LD	B,(HL)		;длина символа
+	LD	B,(HL)
+	CP	" "
+	JR	Z,PrintBlankChar
 	INC	H
 	LD	E,(HL)
 	INC	H
 	LD	D,(HL)
-	LD	HL,#0008
+	LD	HL,8
 	EX	DE,HL
-	LD	A,#50
-	OUT	(PAGE1),A
-PrnIFFlp1
-	LD	L,L
-	LD	A,(HL)
-	LD	B,B
-	EXX 
-	LD	A,LY
-	OUT	(YPORT),A
-	LD	L,L
-	OR	(HL)
-	LD	B,B
-	EX	DE,HL
-	LD	L,L
-	XOR	(HL)
-	LD	A,A
-	LD	(BC),A
-	LD	B,B
-	EX	DE,HL
-	INC	BC
-	EXX 
-	ADD	HL,DE
-	DJNZ	PrnIFFlp1
-	POP	BC
-	LD	A,HY
-	OUT	(PAGE1),A
-	LD	A,(BC)
-	INC	BC
-	OR	A
-	JR	NZ,PrnIFFloop
-PrnIFFe	LD	L,C		;Адрес строки
-	LD	H,B
-	POP	AF
-	OUT	(PAGE0),A
-	EI 
-	POP	AF
-	OUT	(YPORT),A
-	POP	IY
-	RET 
-;[]----------------------------------------------------------[]
-;Процедура вывода текстовых строк на графический экран 640x256;
-;На вход:
-;	   HL -	адрес текстовой	строки
-;	   DE -	позиция	вывода по X
-;	   BC -	позиция	вывода по Y
-;	    A -	цвет печати  (7-4бит PAPER, 3-0бит INK)
-;		(конец строки -	0)
-PrnTxtLnNorm
-	PUSH	IY
-	LD	LY,C		;Y координата
-	LD	B,A
-	IN	A,(YPORT)	;Сохраняем Y порт
-	PUSH	AF
-	IN	A,(PAGE1)
-	LD	HY,A
-	DI 
-	EXX 
-	LD	C,#83
-	RST	#30
-	EXX 
-	CALL	InsPrintColor
-	PUSH	DE		;X координата
-	EXX 
-	POP	BC
-	SRL	B
-	RR	C
-	SET	6,B
-	LD	HL,PrnPAPp	;PAPER буфер
-	LD	DE,PrnINKp	;INK буфер
-	EXX 
-	LD	C,L		;Адрес строки
-	LD	B,H
-;Итак:
-;	BC - Aдрес строки
-;      'HL - буфер PAPER
-;      'DE - буфер INK
-;      'BC - X координата печати в видео ОЗУ
-;	LY - Y координата печати
+PrintColorColumns
+	CALL	PrintMaskedColumns
+	JR	PrintCharDone
 
-	IN	A,(PAGE0)
-	PUSH	AF
-	LD	A,(FONTpage)
-	OUT	(PAGE0),A
-	LD	D,D
-	LD	A,#08
-	LD	B,B
+PrintFixedChar
+	OR	A
+	JR	Z,EndPrintLine
+	PUSH	BC
+	LD	B,4
+	CP	" "
+	JR	Z,PrintBlankChar
+	JR	PrintFixedGlyph
+NextPrintCountedChar
 	LD	A,(BC)
 	INC	BC
-	OR	A
-	JR	Z,PrnNORe
-PrnNORloop
+PrintCountedChar
+	CP	" "
+	JR	Z,PrintCountedSpaces
+	PUSH	BC
+PrintFixedGlyph
 	LD	L,A
 	LD	H,high Font-#C0
-	PUSH	BC
 	LD	E,(HL)
 	INC	H
 	LD	A,(HL)
 	ADD	A,high Font-#C0
 	LD	D,A
-	LD	HL,#0008
+	LD	HL,8
 	EX	DE,HL
-	LD	A,#50
-	OUT	(PAGE1),A
-	LD	B,#04
-PrnNORlp1
-	LD	L,L
-	LD	A,(HL)
-	LD	B,B
-	EXX 
-	LD	A,LY
-	OUT	(YPORT),A
-	LD	L,L
-	OR	(HL)
-	LD	B,B
-	EX	DE,HL
-	LD	L,L
-	XOR	(HL)
-	LD	A,A
-	LD	(BC),A
-	LD	B,B
-	EX	DE,HL
-	INC	BC
-	EXX 
-	ADD	HL,DE
-	DJNZ	PrnNORlp1
-	POP	BC
-	LD	A,HY
-	OUT	(PAGE1),A
-	LD	A,(BC)
-	INC	BC
-	OR	A
-	JR	NZ,PrnNORloop
-PrnNORe	LD	L,C		;Адрес строки
-	LD	H,B
-	POP	AF
-	OUT	(PAGE0),A
-	EI 
-	POP	AF
-	OUT	(YPORT),A
-	POP	IY
-	RET 
-;[]----------------------------------------------------------[]
-;Процедура вывода текстовых строк на графический экран 640x256;
-;На вход:
-;	   HL -	адрес текстовой	строки
-;	   DE -	позиция	вывода по X
-;	    C -	позиция	вывода по Y
-;	    B -	кол-во печатаемых символов
-;	    A -	цвет печати  (7-4бит PAPER, 3-0бит INK)
-;		(конец строки -	0)
-PrnTxtLnNormC
-	PUSH	IY
-	LD	LY,C		;Y координата
-	LD	HY,B		;кол-во	симв
-	LD	B,A
-	IN	A,(YPORT)	;Сохраняем Y порт
-	PUSH	AF
-	IN	A,(PAGE1)
-	PUSH	AF
-	LD	A,#50
-	OUT	(PAGE1),A
-	DI 
-	EXX 
-	LD	C,#83
-	RST	#30
-	EXX 
-	CALL	InsPrintColor
-	PUSH	DE		;X координата
-	EXX 
-	POP	BC
-	SRL	B
-	RR	C
-	SET	6,B
-	LD	HL,PrnPAPp	;PAPER буфер
-	LD	DE,PrnINKp	;INK буфер
-	EXX 
-	LD	C,L		;Адрес строки
-	LD	B,H
-;Итак:
-;	BC - Aдрес строки
-;      'HL - буфер PAPER
-;      'DE - буфер INK
-;      'BC - X координата печати в видео ОЗУ
-;	LY - Y координата печати
-
-	IN	A,(PAGE0)
-	PUSH	AF
-	LD	A,(FONTpage)
-	OUT	(PAGE0),A
-	LD	D,D
-	LD	A,#08
-	LD	B,B
-PrnNORloopC
-	LD	A,(BC)
-	INC	BC
-	LD	L,A
-	LD	H,high Font-#C0
-	PUSH	BC
-	LD	E,(HL)
-	INC	H
-	LD	A,(HL)
-	ADD	A,high Font-#C0
-	LD	D,A
-	LD	HL,#0008
-	EX	DE,HL
-	LD	B,#04
-PrnNORlp1c
-	LD	L,L
-	LD	A,(HL)
-	LD	B,B
-	EXX 
-	LD	A,LY
-	OUT	(YPORT),A
-	LD	L,L
-	OR	(HL)
-	LD	B,B
-	EX	DE,HL
-	LD	L,L
-	XOR	(HL)
-	LD	A,A
-	LD	(BC),A
-	LD	B,B
-	EX	DE,HL
-	INC	BC
-	EXX 
-	ADD	HL,DE
-	DJNZ	PrnNORlp1c
+PrintFixedColumns
+	CALL	PrintFixedMaskedColumns
+PrintCharDone
 	POP	BC
 	DEC	HY
-	JR	NZ,PrnNORloopC
-	POP	AF
+PrintNextJump
+	JP	NZ,NextPrintChar
+EndPrintLine
+	LD	H,B
+	LD	L,C
+	LD	A,(ReadPrintPage0+1)
 	OUT	(PAGE0),A
-	EI 
-	POP	AF
+	LD	A,(ReadPrintPage1+1)
 	OUT	(PAGE1),A
 	POP	AF
 	OUT	(YPORT),A
 	POP	IY
-	RET 
+	EI
+	RET
 
-InsPrintColor
+PrintBlankChar
+	CALL	PrintBlankColumns
+	JR	PrintCharDone
+
+; Fixed-length editor/viewer rows contain both tab expansions and padding.
+; Fill consecutive spaces as one strip, up to 40 cells per accelerator span.
+PrintCountedSpaces
+	LD	E,1
+	DEC	HY
+	JR	Z,.draw
+.next
+	BIT	7,B
+	JR	Z,.draw				; A banked source needs the regular reader
+	LD	A,(BC)
+	CP	" "
+	JR	NZ,.draw
+	INC	BC
+	INC	E
+	DEC	HY
+	JR	Z,.draw
+	LD	A,E
+	CP	40
+	JR	C,.next
+.draw
+	PUSH	BC
+	LD	A,E
+	ADD	A,A
+	ADD	A,A
+	LD	B,A
+	CP	16
+	JR	C,.few
+	CALL	PrintBlankStrip
+	JR	.resume
+.few
+	CALL	PrintBlankColumns
+.resume
+	POP	BC
+	LD	A,HY
+	OR	A
+	JR	PrintNextJump
+
+PrintBlankStrip
 	LD	A,B
-PrvCOLp	CP	#00
-	RET	Z
-	LD	(PrvCOLp+1),A
-	AND	#0F		;INK
+	EXX
+	PUSH	HL
+	PUSH	DE
+	LD	H,B
+	LD	L,C
 	LD	C,A
-	RLCA 
-	RLCA 
-	RLCA 
-	RLCA 
+	LD	B,0
+	LD	A,(DE)
+	LD	E,A
+	LD	D,LY
+	PUSH	HL
+	PUSH	BC
+	LD	A,8
+	CALL	FillVideoRect
+	POP	BC
+	POP	HL
+	ADD	HL,BC
+	LD	B,H
+	LD	C,L
+	POP	DE
+	POP	HL
+	EXX
+	LD	D,D				; Restore the glyph accelerator block size
+	LD	A,8
+	LD	B,B
+	RET
+
+; B = glyph width in packed columns, HL = glyph masks, DE = column stride.
+; BC' = VRAM X, HL' = (INK xor PAPER) buffer, DE' = PAPER buffer, LY = Y.
+; Each accelerator operation handles all eight pixels in a column.
+	MACRO DrawMaskedColumn
+	LD	L,L				; Latch the glyph column
+	LD	A,(HL)
+	LD	B,B
+	EXX
+	LD	A,LY
+	OUT	(YPORT),A
+	LD	L,L
+	AND	(HL)
+	LD	B,B
+	EX	DE,HL
+	LD	L,L
+	XOR	(HL)
+	LD	A,A				; Copy the result down the VRAM column
+	LD	(BC),A
+	LD	B,B
+	EX	DE,HL
+	INC	BC
+	EXX
+	ENDM
+
+PrintMaskedColumns
+	DrawMaskedColumn
+	ADD	HL,DE
+	DJNZ	PrintMaskedColumns
+	RET
+
+; The fixed font always has four packed columns per glyph. Skip the
+; per-column counter and the final advance of the source address.
+PrintFixedMaskedColumns
+	DUP	3
+	DrawMaskedColumn
+	ADD	HL,DE
+	EDUP
+	DrawMaskedColumn
+	RET
+
+; On black PAPER the XOR is redundant. With white INK the blend is just OR.
+PrintFixedSimpleColumns
+	LD	B,4
+PrintSimpleColumns
+	LD	L,L
+	LD	A,(HL)
+	LD	B,B
+	EXX
+	LD	A,LY
+	OUT	(YPORT),A
+	LD	L,L
+PrintSimpleOp
+	AND	(HL)				; Patched to OR (HL) for white INK
+	LD	A,A
+	LD	(BC),A
+	LD	B,B
+	INC	BC
+	EXX
+	ADD	HL,DE
+	DJNZ	PrintSimpleColumns
+	RET
+
+; A blank glyph needs only one vertical fill per packed column.
+; B = width, BC' = VRAM X, DE' = PAPER buffer, LY = Y.
+PrintBlankColumns
+	LD	A,B
+	EXX
+	PUSH	HL
+	PUSH	DE
+	LD	H,A
+	LD	A,(DE)
+	LD	E,A
+.blank
+	LD	A,LY
+	OUT	(YPORT),A
+	LD	A,E
+	LD	E,E
+	LD	(BC),A
+	LD	B,B
+	INC	BC
+	DEC	H
+	JR	NZ,.blank
+	POP	DE
+	POP	HL
+	EXX
+	RET
+
+PreparePrintColors
+	LD	A,B
+.previous
+	CP	#80				; Buffers below are initialized for this color
+	RET	Z
+	LD	(.previous+1),A
+	AND	#F0
+	LD	C,A
+	RRCA
+	RRCA
+	RRCA
+	RRCA
 	OR	C
-	EXX 
-	LD	HL,PrnINKp	;INK буфер
-	CPL 
-       DUP     #07
+	LD	C,A
+	LD	A,B
+	AND	#0F
+	LD	B,A
+	RLCA
+	RLCA
+	RLCA
+	RLCA
+	OR	B
+	LD	B,A
+	PUSH	HL
+	LD	HL,PrintFixedMaskedColumns
+	LD	(PrintFixedColumns+1),HL
+	LD	HL,PrintMaskedColumns
+	LD	A,B
+	INC	A
+	JR	Z,.whiteInk
+	LD	A,C
+	OR	A
+	JR	NZ,.pipeline
+	LD	A,#A6
+	JR	.simple
+.whiteInk
+	LD	A,#B6				; OR (HL)
+.simple
+	LD	(PrintSimpleOp),A
+	LD	HL,PrintSimpleColumns
+	LD	HL,PrintFixedSimpleColumns
+	LD	(PrintFixedColumns+1),HL
+	LD	HL,PrintSimpleColumns
+.pipeline
+	LD	(PrintColorColumns+1),HL
+	LD	A,C
+	EXX
+	LD	HL,PrintPaper
+	CALL	FillPrintColor
+	EXX
+	LD	A,B
+	INC	A
+	LD	A,C
+	JR	Z,.maskReady
+	XOR	B
+.maskReady
+	LD	HL,PrintMask
+	CALL	FillPrintColor
+	POP	HL
+	RET
+
+FillPrintColor
+	DUP	7
 	LD	(HL),A
 	INC	HL
-       EDUP 
+	EDUP
 	LD	(HL),A
-	EXX 
-	LD	A,B
-	AND	#F0		;PAPER
-	LD	B,A
-	RRCA 
-	RRCA 
-	RRCA 
-	RRCA 
-	OR	B
-	EXX 
-	LD	DE,PrnPAPp	;PAPER буфер
-	XOR	(HL)		;XOR с INK
-       DUP     #07
-	LD	(DE),A
-	INC	DE
-       EDUP 
-	LD	(DE),A
-	EXX 
-	RET 
+	RET
 
-PrnINKp	DEFS	8,0
-PrnPAPp	DEFS	8,0
-
-
+PrintMask	DEFS	8,#88
+PrintPaper	DEFS	8,#88
