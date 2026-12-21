@@ -23,6 +23,7 @@ ReadDIR
 	LD	(IY+PanelMBh1),A
 	LD	(IY+PanelMBl2),A      ;Equip mark bytes
 	LD	(IY+PanelMBh2),A
+	LD	(IY+PanelMB3),A
 	PUSH	IY
 	POP	HL
 	LD	BC,BegMask

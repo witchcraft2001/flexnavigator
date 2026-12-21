@@ -222,6 +222,39 @@ div32_2	INC	IX
 ;На вход:
 ;	BC+HL -	число 32 бит
 ;	   DE -	буфер
+; Convert A:BC:HL to decimal at DE. DE returns past the last digit.
+ConvNumTxt40
+	PUSH	IX
+	LD	IX,ConvertFlg
+	RES	7,(IX+#00)
+	PUSH	BC
+	EXX
+	POP	HL
+	LD	E,#E8
+	LD	BC,#D4A5
+	EXX
+	LD	BC,#1000
+	CALL	ConNumb40		; 1,000,000,000,000
+	EXX
+	LD	E,#17
+	LD	BC,#4876
+	EXX
+	LD	BC,#E800
+	CALL	ConNumb40		; 100,000,000,000
+	EXX
+	LD	E,#02
+	LD	BC,#540B
+	EXX
+	LD	BC,#E400
+	CALL	ConNumb40		; 10,000,000,000
+	EXX
+	LD	E,#00
+	LD	BC,#3B9A
+	EXX
+	LD	BC,#CA00
+	CALL	ConNumb40		; 1,000,000,000
+	JR	ConvNumTxt32Rest
+
 ConvNumTxt32
 	PUSH	IX
 	LD	IX,ConvertFlg
@@ -235,6 +268,7 @@ ConvNumTxt32
 	LD	BC,#3B9A	;1'000'000'000
 	EXX 
 	CALL	ConNumb32
+ConvNumTxt32Rest
 	LD	BC,#E100
 	EXX 
 	LD	BC,#05F5	;100'000'000
@@ -315,6 +349,31 @@ ConvNumTxt8
 	POP	BC
 	POP	IX
 	RET 
+; One decimal digit, subtracting E':BC':BC from A:HL':HL.
+ConNumb40
+	EXX
+	LD	D,"0"-1
+	EXX
+	OR	A
+.loop
+	SBC	HL,BC
+	EXX
+	SBC	HL,BC
+	SBC	A,E
+	INC	D
+	EXX
+	JR	NC,.loop
+	ADD	HL,BC
+	EXX
+	ADC	HL,BC
+	ADC	A,E
+	PUSH	AF
+	LD	A,D
+	EXX
+	CALL	WriteDecimalDigit
+	POP	AF
+	RET
+
 ConNumb32
 	LD	A,#2F
 	OR	A
@@ -328,6 +387,7 @@ ConNm32	INC	A
 	EXX 
 	ADC	HL,BC
 	EXX 
+WriteDecimalDigit
 	CP	#30
 	JR	Z,$+6
 	SET	7,(IX+#00)

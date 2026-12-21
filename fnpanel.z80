@@ -415,8 +415,9 @@ PrnSelInfo
 	LD	H,(IY+PanelMBh1)
 	LD	C,(IY+PanelMBl2)
 	LD	B,(IY+PanelMBh2)
+	LD	A,(IY+PanelMB3)
 	LD	DE,WorkBuffer
-	CALL	ConvNumTxt32
+	CALL	ConvNumTxt40
 	LD	HL,CrSizeT
 	LD	BC,#000A
 	LDIR 

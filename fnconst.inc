@@ -51,9 +51,10 @@ PanelMBl1 EQU	+#1B
 PanelMBh1 EQU	+#1C
 PanelMBl2 EQU	+#1D
 PanelMBh2 EQU	+#1E
+PanelMB3 EQU	+#1F
 BegPBar	EQU	+#05
-BegMask	EQU	+#1F
-BegPath	EQU	+#2C
+BegMask	EQU	+#20
+BegPath	EQU	+#2D
 ;[]----------------------------------------------------------[]
 BarXl	 EQU	+#00
 BarXh	 EQU	+#01

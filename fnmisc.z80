@@ -722,43 +722,91 @@ DiskInfoR
 	POP	IY
 	ADD	A,"A"
 	LD	(CrDrive),A
-	LD	IX,#0000
-	LD	HL,#0000
-	LD	DE,WorkBuffer
-	LD	BC,#0105
-	SUB	"A"
-	PUSH	IY
-	RST	#18
-	POP	IY
-	JP	C,SetMouse
-	LD	HL,WorkBuffer+#2B
+	LD	B,0		; use cached free clusters if available
+	CALL	ReadDiskInfo
+	JP	C,DOSError
+	EX	AF,AF'
+	LD	A,D
+	AND	E
+	EXX
+	AND	D
+	AND	E
+	EXX
+	INC	A
+	JR	NZ,DiskInfoKnown
+	LD	B,1		; ask DSS to count the free clusters
+	CALL	ReadDiskInfo
+	JP	C,DOSError
+	JR	DiskInfoScale
+DiskInfoKnown
+	EX	AF,AF'
+DiskInfoScale
+	CALL	ScaleDiskClusters
+	EXX
+	LD	A,C
+	LD	(DiskFreeSize+4),A
+	LD	(DiskFreeSize+2),DE
+	LD	A,B
+	PUSH	HL
+	EXX
+	LD	(DiskFreeSize),DE
+	POP	BC
+	LD	DE,WorkBuffer+#100
+	CALL	FormatDiskBytes
+	LD	HL,(DiskFreeSize)
+	LD	BC,(DiskFreeSize+2)
+	LD	A,(DiskFreeSize+4)
+	LD	DE,WorkBuffer+#180
+	CALL	FormatDiskBytes
+
+	LD	HL,WorkBuffer
+	LD	E,(HL)		; skip length-prefixed filesystem name
+	LD	D,0
+	ADD	HL,DE
+	INC	HL
+	LD	E,(HL)		; skip length-prefixed volume serial number
+	ADD	HL,DE
+	INC	HL
+	PUSH	HL		; length-prefixed disk label follows
+	DEC	HL
+	LD	DE,SerialN
+	LD	A,(HL)
+	CALL	ConvHexTxt
+	DEC	HL
+	LD	A,(HL)
+	CALL	ConvHexTxt
+	DEC	HL
+	INC	DE
+	LD	A,(HL)
+	CALL	ConvHexTxt
+	DEC	HL
+	LD	A,(HL)
+	CALL	ConvHexTxt
+	POP	HL
+	LD	A,(HL)
+	OR	A
+	JR	Z,DiskInfoNoLabel
+	INC	HL
+	PUSH	HL
 	LD	DE,NoLabel
 	LD	B,11
-DiskI0	SUB	A
-	CP	(HL)
-	JR	Z,DiskI2
+DiskInfoLabelLoop
 	LD	A,(DE)
 	CP	(HL)
-	JR	NZ,DiskI1
+	JR	NZ,DiskInfoCopyLabel
 	INC	HL
 	INC	DE
-	DJNZ	DiskI0
-DiskI1	LD	HL,WorkBuffer+#2B
-	JR	NZ,$+5
-DiskI2	LD	HL,NoLabelT
+	DJNZ	DiskInfoLabelLoop
+	POP	HL
+DiskInfoNoLabel
+	LD	HL,NoLabelT
+	JR	DiskInfoLabelReady
+DiskInfoCopyLabel
+	POP	HL
+DiskInfoLabelReady
 	LD	DE,Dlabel
-	LD	BC,#000B
-	LDIR 
-	LD	DE,SerialN
-	LD	A,(WorkBuffer+#2A)
-	CALL	ConvHexTxt
-	LD	A,(WorkBuffer+#29)
-	CALL	ConvHexTxt
-	INC	DE
-	LD	A,(WorkBuffer+#28)
-	CALL	ConvHexTxt
-	LD	A,(WorkBuffer+#27)
-	CALL	ConvHexTxt
+	LD	BC,11
+	LDIR
 	CALL	MakeWindow
 	DEFB	#01
 	DEFW	#00C0,#0050
@@ -802,62 +850,6 @@ SerialN	DEFB	"    -    ",0
 	DEFB	#80
 	DEFB	"Ok",0
 	DEFB	#00
-	LD	A,#FF
-	LD	C,#03
-	PUSH	IY
-	RST	#10
-	POP	IY
-	PUSH	DE
-	PUSH	HL
-	LD	E,A
-	LD	D,#00
-	CALL	Mult16X16
-	LD	(ClastS2+1),DE
-	LD	(ClastS1+1),HL
-	POP	BC
-	CALL	Mult32
-	EX	DE,HL
-	LD	C,E
-	LD	B,D
-	LD	DE,WorkBuffer
-	PUSH	DE
-	CALL	ConvNumTxt32
-	SUB	A
-	LD	(DE),A
-	POP	HL
-	LD	DE,WorkBuffer+#100
-	CALL	CorrBigNum
-	LD	A,#20
-	LD	(DE),A
-	INC	DE
-	LD	HL,Bytes
-	LD	BC,#0005
-	LDIR 
-	SUB	A
-	LD	(DE),A
-	POP	BC
-ClastS1	LD	HL,#0000
-ClastS2	LD	DE,#0000
-	CALL	Mult32
-	EX	DE,HL
-	LD	C,E
-	LD	B,D
-	LD	DE,WorkBuffer+#80
-	PUSH	DE
-	CALL	ConvNumTxt32
-	SUB	A
-	LD	(DE),A
-	POP	HL
-	LD	DE,WorkBuffer+#180
-	CALL	CorrBigNum
-	LD	A,#20
-	LD	(DE),A
-	INC	DE
-	LD	HL,Bytes
-	LD	BC,#0005
-	LDIR 
-	SUB	A
-	LD	(DE),A
 	LD	HL,WorkBuffer+#100
 	LD	DE,#00128
 	LD	BC,#0070
@@ -891,6 +883,86 @@ DiskInfoExt
 	DEFB	#7F
 	DEFB	#00
 	RET 
+DiskFreeSize
+	DS	5
+
+; The extended DSS call returns total clusters in HL':HL and free
+; clusters in DE':DE, along with bytes per sector and sectors per cluster.
+ReadDiskInfo
+	LD	A,(CrDrive)
+	SUB	"A"
+	OR	#80
+	LD	HL,WorkBuffer
+	LD	C,#03
+	PUSH	IY
+	RST	#10
+	POP	IY
+	RET
+
+; FAT sectors and clusters have power-of-two sizes. Shift the two
+; counts together, into B':HL':HL and C':DE':DE.
+ScaleDiskClusters
+	EXX
+	LD	BC,0
+	EXX
+	OR	A
+	JR	Z,.bytes
+.sectors
+	RRCA
+	JR	C,.bytes
+	CALL	.shift
+	JR	.sectors
+.bytes
+	PUSH	AF
+	LD	A,B
+	OR	C
+	JR	Z,.bytesDone
+	POP	AF
+.byteLoop
+	SRL	B
+	RR	C
+	RET	C
+	CALL	.shift
+	JR	.byteLoop
+.bytesDone
+	POP	AF
+	RET
+.shift
+	SLA	L
+	RL	H
+	EXX
+	RL	L
+	RL	H
+	RL	B
+	EXX
+	SLA	E
+	RL	D
+	EXX
+	RL	E
+	RL	D
+	RL	C
+	EXX
+	RET
+
+FormatDiskBytes
+	PUSH	DE
+	LD	DE,WorkBuffer+#80
+	CALL	ConvNumTxt40
+	XOR	A
+	LD	(DE),A
+	POP	DE
+	LD	HL,WorkBuffer+#80
+	CALL	CorrBigNum
+	LD	A," "
+	LD	(DE),A
+	INC	DE
+	LD	HL,Bytes
+	LD	BC,5
+	LDIR
+	XOR	A
+	LD	(DE),A
+	RET
+
 NoLabel
 	DEFB	"NO NAME    "
 NoLabelT

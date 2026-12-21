@@ -2,6 +2,7 @@
 ;[]----------------------------------------------------------[]
 ReadTree
 	SUB	A
+	LD	(IY+PanelMB3),A
 	LD	(IY+PanelFFl),A	     ;First pag
 	LD	(IY+PanelFFh),A
 	LD	(IY+PanelCFl),A	     ;Current f

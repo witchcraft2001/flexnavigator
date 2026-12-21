@@ -182,6 +182,9 @@ MarkExit1
 	ADC	HL,DE
 	LD	(IY+PanelMBl2),L
 	LD	(IY+PanelMBh2),H
+	LD	A,(IY+PanelMB3)
+	ADC	A,0
+	LD	(IY+PanelMB3),A
 	RET 
 MarkExit2
 	LD	IX,WorkBuffer
@@ -205,6 +208,9 @@ MarkExit2
 	SBC	HL,DE
 	LD	(IY+PanelMBl2),L
 	LD	(IY+PanelMBh2),H
+	LD	A,(IY+PanelMB3)
+	SBC	A,0
+	LD	(IY+PanelMB3),A
 	RET 
 ;[]==========================================================[]
 UnMarkGroupR
@@ -314,6 +320,8 @@ MarkGNext
 	LD	D,(IY+PanelMBh2)
 	LD	C,(IY+PanelMFl)
 	LD	B,(IY+PanelMFh)
+	LD	A,(IY+PanelMB3)
+	EX	AF,AF'
 	EXX 
 	PUSH	IY
 SelMode	LD	LY,#00
@@ -352,6 +360,7 @@ Select6	POP	HL
 	LD	(HL),A
 	OR	A
 	JR	Z,Select7
+	EX	AF,AF'
 	EXX 
 	PUSH	BC
 	LD	C,(IX+#0F)
@@ -361,12 +370,15 @@ Select6	POP	HL
 	LD	B,(IX+#12)
 	EX	DE,HL
 	ADC	HL,BC
+	ADC	A,0
 	EX	DE,HL
 	POP	BC
 	INC	BC
 	EXX 
+	EX	AF,AF'
 	JR	Select8
-Select7	EXX 
+Select7	EX	AF,AF'
+	EXX
 	PUSH	BC
 	LD	C,(IX+#0F)
 	LD	B,(IX+#10)
@@ -376,10 +388,12 @@ Select7	EXX
 	LD	B,(IX+#12)
 	EX	DE,HL
 	SBC	HL,BC
+	SBC	A,0
 	EX	DE,HL
 	POP	BC
 	DEC	BC
 	EXX 
+	EX	AF,AF'
 Select8	LD	DE,#0018
 	ADD	HL,DE
 	ADD	IX,DE
@@ -387,9 +401,10 @@ Select8	LD	DE,#0018
 	LD	A,(IX+#01)
 	OR	A
 	JR	NZ,Select1
-	LD	A,HY
-	EX	AF,AF'
+	LD	B,HY
 	POP	IY
+	EX	AF,AF'
+	LD	(IY+PanelMB3),A
 	POP	AF
 	OUT	(PAGE3),A
 	EXX 
@@ -400,7 +415,7 @@ Select8	LD	DE,#0018
 	LD	(IY+PanelMFl),C
 	LD	(IY+PanelMFh),B
 	EXX 
-	EX	AF,AF'
+	LD	A,B
 	OR	A
 	RET	Z
 	CALL	PrintDIR
@@ -519,9 +534,11 @@ SelectAllRN
 	LD	L,A
 	LD	H,L
 	EXX 
+	EX	AF,AF'
 SelAll0	BIT	4,(IX+#0E)
 	JR	NZ,SelAll1
 	SET	0,(IX+#00)
+	EX	AF,AF'
 	LD	C,(IX+#0F)
 	LD	B,(IX+#10)
 	ADD	HL,BC
@@ -529,6 +546,8 @@ SelAll0	BIT	4,(IX+#0E)
 	LD	B,(IX+#12)
 	EX	DE,HL
 	ADC	HL,BC
+	ADC	A,0
+	EX	AF,AF'
 	EX	DE,HL
 	EXX 
 	INC	HL
@@ -554,6 +573,8 @@ SelAll1	ADD	IX,BC
 	LD	(IY+PanelMBh1),H
 	LD	(IY+PanelMBl2),E
 	LD	(IY+PanelMBh2),D
+	EX	AF,AF'
+	LD	(IY+PanelMB3),A
 	CALL	PrintDIR
 	CALL	PrnFileInfo
 	RET 
@@ -578,6 +599,7 @@ UnSelectAllRN
 	LD	(IY+PanelMBh1),A
 	LD	(IY+PanelMBl2),A      ;Equip mark bytes
 	LD	(IY+PanelMBh2),A
+	LD	(IY+PanelMB3),A
 	IN	A,(PAGE3)
 	PUSH	AF
 	BIT	0,(IY+PanelFlg)
@@ -630,6 +652,8 @@ InvertSelectRN
 	LD	D,(IY+PanelMBh2)
 	LD	C,(IY+PanelMFl)
 	LD	B,(IY+PanelMFh)
+	LD	A,(IY+PanelMB3)
+	EX	AF,AF'
 	EXX 
 InvSel1	BIT	4,(IX+#0E)
 	JR	NZ,InvSel3
@@ -638,6 +662,7 @@ InvSel1	BIT	4,(IX+#0E)
 	XOR	#01
 	LD	(IX+#00),A
 	JR	Z,InvSel2
+	EX	AF,AF'
 	EXX 
 	PUSH	BC
 	LD	C,(IX+#0F)
@@ -647,12 +672,15 @@ InvSel1	BIT	4,(IX+#0E)
 	LD	B,(IX+#12)
 	EX	DE,HL
 	ADC	HL,BC
+	ADC	A,0
 	EX	DE,HL
 	POP	BC
 	INC	BC
 	EXX 
+	EX	AF,AF'
 	JR	InvSel3
-InvSel2	EXX 
+InvSel2	EX	AF,AF'
+	EXX
 	PUSH	BC
 	LD	C,(IX+#0F)
 	LD	B,(IX+#10)
@@ -662,16 +690,20 @@ InvSel2	EXX
 	LD	B,(IX+#12)
 	EX	DE,HL
 	SBC	HL,BC
+	SBC	A,0
 	EX	DE,HL
 	POP	BC
 	DEC	BC
 	EXX 
+	EX	AF,AF'
 InvSel3	ADD	IX,DE
 	LD	A,(IX+#01)
 	OR	A
 	JR	NZ,InvSel1
 	POP	AF
 	OUT	(PAGE3),A
+	EX	AF,AF'
+	LD	(IY+PanelMB3),A
 	EXX 
 	LD	(IY+PanelMBl1),L
 	LD	(IY+PanelMBh1),H

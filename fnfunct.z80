@@ -44,6 +44,8 @@ CopyFilesR
 	RET	NZ
 	LD	HL,#0000
 	LD	(ECopyFiles),HL
+	XOR	A
+	LD	(ECopyBytes+4),A
 	LD	L,(IX+#0F)
 	LD	H,(IX+#10)
 	LD	(ECopyBytes),HL
@@ -62,6 +64,8 @@ CopyMark
 	LD	L,(IY+PanelMBl2)
 	LD	H,(IY+PanelMBh2)
 	LD	(ECopyBytes+2),HL
+	LD	A,(IY+PanelMB3)
+	LD	(ECopyBytes+4),A
 	IN	A,(PAGE3)
 	PUSH	AF
 	BIT	0,(IY+PanelFlg)
@@ -493,6 +497,9 @@ CloseFile1
 	LD	D,(IX+#12)
 	SBC	HL,DE
 	LD	(ECopyBytes+2),HL
+	LD	A,(ECopyBytes+4)
+	SBC	A,0
+	LD	(ECopyBytes+4),A
 	LD	HL,(ECopyFiles)
 	LD	A,H
 	OR	L
@@ -525,6 +532,8 @@ CopyEnd	POP	AF
 	LD	HL,(ECopyBytes+2)
 	LD	(IY+PanelMBl2),L
 	LD	(IY+PanelMBh2),H
+	LD	A,(ECopyBytes+4)
+	LD	(IY+PanelMB3),A
 	PUSH	IY
 	BIT	0,(IY+PanelFlg)
 	LD	IY,RightPanel
@@ -765,7 +774,7 @@ CopyTo
 ECopyFiles
 	DEFW	#0000		;Кол-во	копируемых файлов
 ECopyBytes
-	DEFS	4,0		;Кол-во	копируемых байтов
+	DEFS	5,0		;Кол-во	копируемых байтов
 OverWriteFlg
 	DEFB	#00		;Флаг перезаписи файлов
 FreeBanks
@@ -2038,6 +2047,9 @@ DelSkip
 	SBC	HL,DE
 	LD	(IY+PanelMBl2),L
 	LD	(IY+PanelMBh2),H
+	LD	A,(IY+PanelMB3)
+	SBC	A,0
+	LD	(IY+PanelMB3),A
 	DEC	BC
 	LD	(IY+PanelMFl),C
 	LD	(IY+PanelMFh),B
@@ -2234,6 +2246,9 @@ DelA1	LD	IX,ProcessDel
 	SBC	HL,DE
 	LD	(IY+PanelMBl2),L
 	LD	(IY+PanelMBh2),H
+	LD	A,(IY+PanelMB3)
+	SBC	A,0
+	LD	(IY+PanelMB3),A
 	DEC	BC
 	LD	(IY+PanelMFl),C
 	LD	(IY+PanelMFh),B
