@@ -469,7 +469,7 @@ PutString
 	SUB	(IY+LenString)
 	CALL	NZ,CorrectFile
 	RET	C
-PutStrN	SUB	A
+	SUB	A
 	LD	(IY+ReadyStr),A
 	LD	HL,LineBuffer
 	LD	A,(IY+LenString)
@@ -593,24 +593,23 @@ MoveUpE	EXX
 	OR	A
 	RET 
 MinusBytes
+	LD	HL,(LineShift)
+; Remove A bytes at file offset HL and close the gap in the file pages.
+DeleteFileBytes
 	LD	C,A
 	LD	B,#00
-	LD	HL,(LineShift)
-	PUSH	HL
+	LD	D,H
+	LD	E,L
 	ADD	HL,BC
 	PUSH	HL
-	EX	DE,HL
 	LD	HL,(FileLenght)
 	OR	A
 	SBC	HL,BC
 	LD	(FileLenght),HL
-	LD	BC,(LineShift)
-	OR	A
-	SBC	HL,BC
+	SBC	HL,DE
 	LD	C,L
 	LD	B,H
 	POP	HL
-	POP	DE
 	DI 
 	EXX 
 	IN	A,(PAGE0)
@@ -1127,7 +1126,7 @@ BackSpace
 	JP	C,TCursorLeft
 	LD	A,(IY+StringX)
 	OR	A
-	RET	Z
+	JP	Z,DeleteBeforeTextRow
 	LD	L,A
 	LD	H,high LineBuffer
 	LD	E,L
@@ -1175,7 +1174,7 @@ TDeleteSymbol
 	LD	A,(IY+LenString)
 	SUB	(IY+StringX)
 	RET	C
-	JR	Z,AddString
+	JR	Z,DeleteAfterTextRow
 	LD	C,A
 	LD	B,0
 	LD	L,(IY+StringX)
@@ -1192,20 +1191,100 @@ TDeleteSymbol
 	CALL	PrnASCIIstring
 	JP	PrnASCIIinfo
 
-AddString
+DeleteBeforeTextRow
+	LD	HL,(LineShift)
+	LD	A,H
+	OR	L
+	RET	Z
+	CALL	PutString
+	RET	C
+	LD	HL,(LineShift)
+	CALL	SearchUp
+	RET	C
+	LD	(LineShift),HL
+	LD	A,(IY+CursorY)
+	OR	A
+	JR	Z,.scroll
+	DEC	(IY+CursorY)
+	JR	.scan
+.scroll
+	LD	(PageShift),HL
+.scan
+	CALL	SearchDown
+	LD	A,B
+	OR	A
+	JR	NZ,DeleteTextBoundary
+	; At a display-only wrap, delete the last byte of the previous row.
+	DEC	C
+	LD	A,1
+	JR	DeleteTextBoundary
+
+DeleteAfterTextRow
 	CALL	PutString
 	RET	C
 	LD	HL,(LineShift)
 	CALL	SearchDown
+	JR	NC,.nextRow
+	LD	A,(IY+StringX)
+	CP	C
+	RET	NC
+	JR	.byte
+.nextRow
+	LD	A,(IY+StringX)
+	CP	C
+	JR	C,.byte		; A byte from a continuation filled the edited row.
 	LD	A,B
 	OR	A
-	RET	Z
-	CALL	MinusBytes
-	CALL	PutStrN
+	JR	NZ,.delete
+.byte
+	LD	A,1
+.delete
+	LD	C,(IY+StringX)
+
+; A is the length to delete, C is the byte index within the current row.
+DeleteTextBoundary
+	PUSH	BC
+	LD	HL,(LineShift)
+	LD	E,C
+	LD	D,0
+	ADD	HL,DE
+	CALL	DeleteFileBytes
 	LD	A,1
 	LD	(IY+ReadyFile),A
+	POP	BC
+	LD	A,C
+	CP	TextLineLimit
+	JR	NZ,.draw
+	; If the join is on a wrap boundary, put the caret at the start of its continuation.
+	LD	HL,(LineShift)
+	CALL	SearchDown
+	LD	A,TextLineLimit
+	JR	C,.draw
+	LD	A,B
+	OR	A
+	LD	A,TextLineLimit
+	JR	NZ,.draw
+	LD	(LineShift),HL
+	LD	A,(IY+CursorY)
+	CP	#18
+	JR	Z,.scroll
+	INC	(IY+CursorY)
+	JR	.atStart
+.scroll
+	LD	HL,(PageShift)
+	CALL	SearchDown
+	LD	(PageShift),HL
+.atStart
+	XOR	A
+.draw
+	PUSH	AF
 	CALL	InitFile
-	JP	NewPage
+	CALL	GetString
+	POP	AF
+	LD	(IY+StringX),A
+	CALL	TextColumnFromIndex
+	CALL	PositionTextCursor
+	JP	PrnASCIIpage
 
 ;[]----------------------------------------------------------[]
 ;Delete	word
