@@ -1023,7 +1023,7 @@ VersionR
 	CALL	MakeWindow
 	DEFB	#01
 	DEFW	#00C0,#0040
-	DEFW	#0100,#0084
+	DEFW	#0100,#0098
 	DEFB	#02	;Head place
 	DEFW	#0004,#0002
 	DEFW	#00F8,#000A
@@ -1075,11 +1075,19 @@ VersionR
 	DEFW	#0032,#0060
 	DEFB	#80
 	DEFB	"(C) 2021, Mikhaltchenkov Dmitry",0
+	DEFB	#01	;Text Line
+	DEFW	#0032,#006A
+	DEFB	#80
+	DEFB	"2022, Belyanskiy Anatoliy",0
+	DEFB	#01	;Text Line
+	DEFW	#0032,#0074
+	DEFB	#80
+	DEFB	"(C) Sprinter Team",0
 	DEFB	#04	;UpRectan
-	DEFW	#005C,#0071
+	DEFW	#005C,#0085
 	DEFW	#0048,#000E
 	DEFB	#01	;Text Line
-	DEFW	#0078,#0074
+	DEFW	#0078,#0088
 	DEFB	#80
 	DEFB	"OK",0
 	DEFB	#00

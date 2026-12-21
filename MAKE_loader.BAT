@@ -1,5 +1,8 @@
 rem echo OFF
 echo Compiling all modules...
+if not exist bin mkdir bin
+call MAKE_FN.BAT
+if errorlevel 1 goto ERR
 cd editor
 call MAKE_feditor.bat
 if errorlevel 1 goto ERR
