@@ -16,6 +16,8 @@ if errorlevel 1 goto ERR
 mkdir X:\FN\FLX
 REM mkdir X:\FN\EXAMPLES
 copy /Y fn.exe /B X:\FN\ /B
+copy /Y FN.MNU /B X:\FN\ /B
+if errorlevel 1 goto ERR
 copy /Y fnhelp.txt /B X:\FN\ /B
 copy /Y bin\plugins\*.* /B X:\FN\FLX\ /B
 REM copy /Y examples\*.* /B X:\FN\EXAMPLES\ /B

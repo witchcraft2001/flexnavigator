@@ -147,6 +147,7 @@ RunDLine
 	CP	":"
 	JR	NZ,$+6
 	LD	(IY+BegPath),#00
+ChangeDOSDirectory
 	CALL	NewDIRECTORY
 	LD	A,(TreeFlag)
 	OR	A
@@ -759,3 +760,42 @@ HistCurrent
 	DEFB	#00
 ;[]----------------------------------------------------------[]
 
+
+UserMenu
+	IN	A,(PAGE1)
+	PUSH	AF
+	LD	A,(FunctPg)
+	OUT	(PAGE1),A
+	LD	HL,FlexDIRECTORY
+	LD	DE,WorkBuffer+#200
+	CALL	CopyString
+	POP	AF
+	OUT	(PAGE1),A
+	LD	DE,UserMenuR
+	LD	A,(HelpPg)
+	LD	C,PAGE1
+	CALL	Resident
+	OR	A
+	RET	Z
+	PUSH	AF
+	LD	HL,UserPrepared
+	LD	DE,DOSinp
+	CALL	CopyString
+	LD	HL,DOSinp
+	EX	DE,HL
+	OR	A
+	SBC	HL,DE
+	LD	A,L
+	LD	(DOSslen),A
+	POP	AF
+	CP	MenuChangeDir
+	LD	HL,UserPrepared
+	JR	Z,.changeDirectory
+	EX	DE,HL
+	JP	RunFile
+.changeDirectory
+	LD	DE,WorkBuffer
+	CALL	CopyString
+	CALL	ClrDOSline
+	LD	HL,WorkBuffer
+	JP	ChangeDOSDirectory

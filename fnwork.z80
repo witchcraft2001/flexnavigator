@@ -1040,36 +1040,8 @@ OpenFile
 	LD	A,(IY+PanelEFl)
 	OR	(IY+PanelEFh)
 	RET	Z
-	IN	A,(PAGE1)
-	PUSH	AF
-	BIT	0,(IY+PanelFlg)
-	LD	A,(DIRpage1)
-	JR	Z,$+5
-	LD	A,(DIRpage2)
-	OUT	(PAGE1),A
-	LD	L,(IY+PanelFFl)
-	LD	H,(IY+PanelFFh)
-	LD	E,(IY+PanelCFl)
-	LD	D,(IY+PanelCFh)
-	ADD	HL,DE
-	ADD	HL,HL
-	ADD	HL,HL
-	ADD	HL,HL
-	LD	E,L
-	LD	D,H
-	ADD	HL,HL
-	ADD	HL,DE
-	SET	6,H
 	LD	DE,WorkBuffer
-	LD	BC,#000E
-	PUSH	HL
-	ADD	HL,BC
-	LDI 
-	POP	HL
-	INC	HL
-	CALL	MakeDOSname
-	POP	AF
-	OUT	(PAGE1),A
+	CALL	ReadPanelEntry
 	LD	HL,WorkBuffer
 	BIT	4,(HL)
 	INC	HL
@@ -1577,24 +1549,21 @@ TstEXT0	LD	A,C
 	CP	"X"
 	JR	NZ,TstEXT1
 	SET	2,C
-TstEXT1	LD	A,(HL)
-	CP	"!"
-	JR	NZ,TstEX11
-	INC	HL
-	LD	A,(HL)
-	CP	"."
-	JP	Z,EName
-	CP	":"
-	JP	Z,EDrive
-	CP	"\\"
-	JP	Z,EPath
-	DEC	HL
-TstEX11	LD	(DE),A
-	INC	HL
-	INC	DE
+TstEXT1
+TstEXT2
+	PUSH	BC
+	LD	IX,PrevFile
+	PUSH	HL
+	LD	HL,WorkBuffer+#3FF
 	OR	A
-	JR	NZ,TstEXT1
-TstEXT2	LD	(DE),A
+	SBC	HL,DE
+	LD	B,H
+	LD	C,L
+	POP	HL
+	LD	A,1
+	CALL	ExpandPanelCommand
+	POP	BC
+	JP	C,TestEND
 	POP	AF
 	OUT	(PAGE1),A
 	LD	HL,WorkBuffer
@@ -1642,54 +1611,6 @@ RestoreDIR
 	POP	IY
 	POP	AF
 	RET 
-EName
-	INC	HL
-	LD	A,(HL)
-	DEC	HL
-	CP	"!"
-	JR	NZ,TstEX11
-	INC	HL
-	PUSH	HL
-	PUSH	BC
-	LD	HL,PrevFile
-	SUB	A
-	LDI 
-	CP	(HL)
-	JR	NZ,$-3
-	POP	BC
-	POP	HL
-	INC	HL
-	JP	TstEXT1
-EDrive
-	LD	A,(IY+BegPath)
-	LD	(DE),A
-	INC	DE
-	LD	A,":"
-	LD	(DE),A
-	INC	DE
-	INC	HL
-	JP	TstEXT1
-EPath
-	PUSH	HL
-	PUSH	BC
-	PUSH	IY
-	POP	HL
-	LD	BC,BegPath
-	ADD	HL,BC
-	SUB	A
-	LDI 
-	CP	(HL)
-	JR	NZ,$-3
-	DEC	HL
-	LD	A,"\\"
-	CP	(HL)
-	JR	Z,$+4
-	LD	(DE),A
-	INC	DE
-	POP	BC
-	POP	HL
-	INC	HL
-	JP	TstEXT1
 RunFLEX
 	LD	HL,RestoreDIR
 	PUSH	HL
@@ -1927,36 +1848,8 @@ StViewFile
 	LD	A,(IY+PanelEFl)
 	OR	(IY+PanelEFh)
 	RET	Z
-	IN	A,(PAGE1)
-	PUSH	AF
-	BIT	0,(IY+PanelFlg)
-	LD	A,(DIRpage1)
-	JR	Z,$+5
-	LD	A,(DIRpage2)
-	OUT	(PAGE1),A
-	LD	L,(IY+PanelFFl)
-	LD	H,(IY+PanelFFh)
-	LD	E,(IY+PanelCFl)
-	LD	D,(IY+PanelCFh)
-	ADD	HL,DE
-	ADD	HL,HL
-	ADD	HL,HL
-	ADD	HL,HL
-	LD	E,L
-	LD	D,H
-	ADD	HL,HL
-	ADD	HL,DE
-	SET	6,H
 	LD	DE,WorkBuffer
-	LD	BC,#000E
-	PUSH	HL
-	ADD	HL,BC
-	LDI 
-	POP	HL
-	INC	HL
-	CALL	MakeDOSname
-	POP	AF
-	OUT	(PAGE1),A
+	CALL	ReadPanelEntry
 	LD	HL,WorkBuffer
 	BIT	4,(HL)
 	RET	NZ
@@ -2085,36 +1978,8 @@ StEditFile
 	LD	A,(IY+PanelEFl)
 	OR	(IY+PanelEFh)
 	RET	Z
-	IN	A,(PAGE1)
-	PUSH	AF
-	BIT	0,(IY+PanelFlg)
-	LD	A,(DIRpage1)
-	JR	Z,$+5
-	LD	A,(DIRpage2)
-	OUT	(PAGE1),A
-	LD	L,(IY+PanelFFl)
-	LD	H,(IY+PanelFFh)
-	LD	E,(IY+PanelCFl)
-	LD	D,(IY+PanelCFh)
-	ADD	HL,DE
-	ADD	HL,HL
-	ADD	HL,HL
-	ADD	HL,HL
-	LD	E,L
-	LD	D,H
-	ADD	HL,HL
-	ADD	HL,DE
-	SET	6,H
 	LD	DE,WorkBuffer
-	LD	BC,#000E
-	PUSH	HL
-	ADD	HL,BC
-	LDI 
-	POP	HL
-	INC	HL
-	CALL	MakeDOSname
-	POP	AF
-	OUT	(PAGE1),A
+	CALL	ReadPanelEntry
 	LD	HL,WorkBuffer
 	BIT	4,(HL)
 	RET	NZ

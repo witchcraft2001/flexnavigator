@@ -311,11 +311,13 @@ fnedit_ext:
 	include "fnext.z80"
 	include "fnmark.z80"
 	include "fnhelp.z80"
+	include "fnumenu.z80"
 HelpText:
 	insert "fnhelp_t.bin"
 HelpTextEnd:
 
 end3:
+	ASSERT end3 <= #8000
 	savebin	"bin\fnhelp.bin",StartOfHelp,end3-StartOfHelp
 
 

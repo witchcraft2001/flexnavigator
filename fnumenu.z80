@@ -1,0 +1,1304 @@
+; User Menu runs in HelpPg. The file is mapped in PAGE3 only while loading,
+; parsing or copying its text. Values below #C000 remain available.
+MenuFileBase	EQU	#C000
+MenuFileLimit	EQU	#3FFF
+MenuRows	EQU	26
+MenuColumns	EQU	70
+MenuCommandMax	EQU	128
+MenuExpandedMax	EQU	256
+MenuMinWidth	EQU	160
+MenuMaxWidth	EQU	576
+MenuTextInset	EQU	12
+MenuRowInset	EQU	4
+MenuLabelMax	EQU	(MenuMaxWidth-MenuTextInset-MenuRowInset)/2
+MenuMaxRowStep	EQU	14
+MenuMaxBody	EQU	MenuRows*8
+MenuFrameHeight	EQU	18
+MenuBodyTop	EQU	14
+MenuRunExe	EQU	1
+MenuChangeDir	EQU	2
+	; The File window is closed before saving this background in BuffPg1–4.
+	ASSERT (MenuMaxWidth/2)*(MenuMaxBody+MenuFrameHeight) < 4*#4000
+
+; These buffers are used after the executable directory cache is no longer
+; needed. The prepared command overlaps only unused space in UserBuilt.
+UserBuilt	EQU	WorkBuffer
+UserPrepared	EQU	WorkBuffer+#100
+UserSearchInfo	EQU	WorkBuffer+#300
+UserGlyphWidths	EQU	UserSearchInfo
+	ASSERT low UserGlyphWidths = 0
+	ASSERT UserBuilt+256+MenuExpandedMax+32 <= UserSearchInfo
+	ASSERT UserPrepared+MenuCommandMax < UserSearchInfo
+
+UserMenuR
+	LD	HL,UserObject
+	LD	(HL),0
+	BIT	1,(IY+ViewFlg)
+	JR	NZ,.path
+	LD	A,(IY+PanelEFl)
+	OR	(IY+PanelEFh)
+	JR	Z,.path
+	LD	DE,WorkBuffer+#100
+	CALL	ReadPanelEntry
+	LD	HL,WorkBuffer+#101
+	LD	DE,UserObject
+	CALL	CopyString
+.path
+	LD	DE,UserLocalPath
+	CALL	CopyPanelPath
+	LD	HL,UserMenuName
+	CALL	CopyString
+	LD	HL,UserLocalPath
+	LD	(UserPath),HL
+	IN	A,(PAGE3)
+	LD	(UserSavedPage),A
+	LD	A,(CMOSPrint)
+	PUSH	AF
+	LD	A,1
+	LD	(CMOSPrint),A
+	CALL	UserMenuOpen
+	LD	B,A
+	POP	AF
+	LD	(CMOSPrint),A
+	LD	A,B
+	RET
+
+UserMenuOpen
+	CALL	UserOpenFile
+	JR	NC,.read
+	CP	3				; DSS file not found
+	JP	NZ,UserReadError
+	LD	HL,WorkBuffer+#200		; cached directory of FN.EXE
+	LD	A,(HL)
+	OR	A
+	JP	Z,UserMissing
+	LD	DE,UserGlobalPath
+	CALL	CopyDirectoryPath
+	LD	HL,UserMenuName
+	CALL	CopyString
+	LD	HL,UserLocalPath
+	LD	DE,UserGlobalPath
+	CALL	UserSamePath
+	JP	Z,UserMissing
+	LD	(UserPath),DE
+	CALL	UserOpenFile
+	JR	NC,.read
+	CP	3
+	JP	Z,UserMissing
+	JP	UserReadError
+.read
+	LD	(UserHandle),A
+	LD	A,(WorkPage)
+	OUT	(PAGE3),A
+	CALL	UserReadFile
+	PUSH	AF
+	LD	A,(UserHandle)
+	LD	C,#12
+	CALL	UserDSS
+	LD	A,(UserSavedPage)
+	OUT	(PAGE3),A
+	JR	NC,.closed
+	POP	AF
+	JP	UserReadError
+.closed
+	POP	AF
+	JP	C,UserReadError
+	LD	A,(WorkPage)
+	OUT	(PAGE3),A
+	CALL	UserParseFile
+	LD	A,(UserSavedPage)
+	OUT	(PAGE3),A
+	LD	A,(UserItems)
+	OR	A
+	JP	Z,UserFormatError
+	JP	UserMenuWindow
+
+; CorrBigChar folds ASCII and А–Я. The four remaining CP866 pairs
+; (Ё/ё, Є/є, Ї/ї, Ў/ў) occupy consecutive even/odd codes.
+UserFold
+	CP	#F0
+	JP	C,CorrBigChar
+	CP	#F8
+	RET	NC
+	OR	1
+	RET
+
+; Compare normalized directory prefixes case-insensitively.
+UserSamePath
+	PUSH	DE
+.loop
+	LD	A,(DE)
+	CALL	UserFold
+	LD	B,A
+	LD	A,(HL)
+	CALL	UserFold
+	CP	B
+	JR	NZ,.done
+	INC	HL
+	INC	DE
+	OR	A
+	JR	NZ,.loop
+.done
+	POP	DE
+	RET
+
+UserOpenFile
+	LD	HL,(UserPath)
+	LD	A,1
+	LD	C,#11
+UserDSS
+	PUSH	IY
+	RST	#10
+	POP	IY
+	RET
+
+UserReadFile
+	XOR	A
+	LD	(UserTruncated),A
+	LD	HL,MenuFileBase
+	LD	DE,MenuFileLimit
+	LD	A,(UserHandle)
+	LD	C,#13
+	CALL	UserDSS
+	RET	C
+	LD	HL,MenuFileBase
+	ADD	HL,DE
+	LD	(UserFileEnd),HL
+	LD	(HL),0
+	LD	A,D
+	CP	high MenuFileLimit
+	JR	NZ,.ok
+	LD	A,E
+	CP	low MenuFileLimit
+	JR	NZ,.ok
+	; Check the file size without reading past the buffer limit. Only a
+	; line ending within the loaded bytes proves the final line is complete
+	; when there is more data on disk.
+	LD	HL,0
+	LD	IX,0
+	LD	BC,#0215
+	LD	A,(UserHandle)
+	CALL	UserDSS
+	RET	C
+	LD	A,H
+	OR	L
+	JR	NZ,.truncated
+	PUSH	IX
+	POP	HL
+	LD	DE,MenuFileLimit
+	SBC	HL,DE
+	RET	C
+	JR	Z,.ok
+.truncated
+	LD	A,1
+	LD	(UserTruncated),A
+.ok
+	OR	A
+	RET
+
+UserParseFile
+	XOR	A
+	LD	(UserRows),A
+	LD	(UserItems),A
+	LD	HL,MenuFileBase
+	LD	(UserNextLine),HL
+	LD	DE,(UserFileEnd)
+	EX	DE,HL
+	OR	A
+	SBC	HL,DE
+	LD	B,H
+	LD	C,L
+	EX	DE,HL
+	LD	A,B
+	OR	C
+	RET	Z
+.validate
+	LD	A,(HL)
+	CP	32
+	JR	NC,.valid
+	CP	9
+	JR	Z,.valid
+	CP	10
+	JR	Z,.valid
+	CP	13
+	RET	NZ
+.valid
+	CPI
+	JP	PE,.validate
+	LD	IX,UserEntries
+	LD	HL,0
+	LD	(UserPending),HL
+.next
+	CALL	UserNextText
+	RET	C
+	LD	A,(HL)
+	CP	"-"
+	JR	NZ,.pair
+	INC	HL
+	CALL	UserSkipBlanks
+	LD	A,(HL)
+	OR	A
+	JR	NZ,.dashedTitle
+	LD	HL,0
+	LD	DE,0
+	JR	.add
+.dashedTitle
+	LD	HL,(UserLineStart)
+.pair
+	EX	DE,HL
+	LD	HL,(UserPending)
+	LD	A,H
+	OR	L
+	JR	NZ,.item
+	LD	(UserPending),DE
+	JR	.next
+.item
+	LD	A,(UserItems)
+	INC	A
+	LD	(UserItems),A
+.add
+	LD	(IX+0),L
+	LD	(IX+1),H
+	LD	(IX+2),E
+	LD	(IX+3),D
+	LD	DE,4
+	ADD	IX,DE
+	LD	HL,0
+	LD	(UserPending),HL
+	LD	HL,UserRows
+	INC	(HL)
+	LD	A,(HL)
+	CP	MenuRows
+	JR	C,.next
+	RET
+
+; Split the loaded file in place. Return a trimmed, non-comment ASCIIZ
+; line. An incomplete final fragment at the read limit is discarded.
+UserNextText
+	LD	HL,(UserNextLine)
+	LD	DE,(UserFileEnd)
+	OR	A
+	SBC	HL,DE
+	ADD	HL,DE
+	JR	Z,.end
+	CALL	UserSkipBlanks
+	LD	(UserLineStart),HL
+.scan
+	OR	A
+	SBC	HL,DE
+	ADD	HL,DE
+	JR	Z,.last
+	LD	A,(HL)
+	CP	13
+	JR	Z,.split
+	CP	10
+	JR	Z,.split
+	INC	HL
+	JR	.scan
+.last
+	LD	A,(UserTruncated)
+	OR	A
+	JR	NZ,.end
+	JR	.ready
+.split
+	LD	(HL),0
+	INC	HL
+.ready
+	LD	(UserNextLine),HL
+	LD	HL,(UserLineStart)
+	LD	A,(HL)
+	OR	A
+	JR	Z,UserNextText
+	CP	";"
+	JR	Z,UserNextText
+	OR	A
+	RET
+.end
+	SCF
+	RET
+
+UserSkipBlanks
+	LD	A,(HL)
+	CP	" "
+	JR	Z,.skip
+	CP	9
+	RET	NZ
+.skip
+	INC	HL
+	JR	UserSkipBlanks
+
+UserMenuWindow
+	CALL	UserSizeWindow
+	XOR	A
+	LD	(UserMouseDown),A
+	CALL	UserSelectForward
+	LD	(UserSelected),A
+	CALL	UserMouseReset
+	LD	HL,UserHotkeys
+	LD	DE,UserHotkeys+1
+	LD	BC,MenuRows-1
+	LD	(HL),0
+	LDIR
+	CALL	MakeWindow
+	DB	1
+.left	DW	0
+.top	DW	0
+.width	DW	0
+.height DW	0
+	DB	2
+	DW	4,2
+.header DW	0,10
+	DB	0
+	DB	1
+.title	DW	0,3
+	DB	#0F,"User menu",0
+	DB	0
+	LD	B,0
+.draw
+	PUSH	BC
+	LD	A,B
+	CALL	UserDrawRow
+	POP	BC
+	INC	B
+	LD	A,(UserRows)
+	CP	B
+	JR	NZ,.draw
+	LD	A,(UserSelected)
+	LD	DE,#804F
+	CALL	UserInvertRow
+	CALL	ResFire
+	JP	UserMenuLoop
+
+; Measure the labels in the same packed columns as the native menu font.
+; Round the width to four pixels to center the window on a packed boundary.
+UserSizeWindow
+	DI
+	IN	A,(PAGE0)
+	PUSH	AF
+	LD	A,(FONTpage)
+	OUT	(PAGE0),A
+	LD	HL,IFFFont-#C000
+	LD	DE,UserGlyphWidths
+	LD	BC,#100
+	LDIR
+	POP	AF
+	OUT	(PAGE0),A
+	EI
+	LD	DE,(MenuMinWidth-MenuTextInset-MenuRowInset)/2
+	LD	A,(UserRows)
+.scan
+	DEC	A
+	PUSH	AF
+	PUSH	DE
+	CALL	UserRecord
+	LD	A,H
+	OR	L
+	JR	Z,.separator
+	CALL	UserBuildLabel
+	POP	DE
+	OR	A
+	SBC	HL,DE
+	JR	C,.next
+	ADD	HL,DE
+	EX	DE,HL
+	JR	.next
+.separator
+	POP	DE
+.next
+	POP	AF
+	OR	A
+	JR	NZ,.scan
+	LD	HL,(MenuTextInset+MenuRowInset)/2+1
+	ADD	HL,DE
+	RES	0,L
+	ADD	HL,HL
+	LD	(UserMenuWindow.width),HL
+	LD	BC,8
+	OR	A
+	SBC	HL,BC
+	LD	(UserMenuWindow.header),HL
+	LD	(UserDrawSeparator.width),HL
+	ADD	HL,BC
+	SRL	H
+	RR	L
+	LD	DE,27				; Half the title width
+	SBC	HL,DE
+	LD	(UserMenuWindow.title),HL
+	LD	HL,640
+	LD	DE,(UserMenuWindow.width)
+	SBC	HL,DE
+	SRL	H
+	RR	L
+	LD	(UserMenuWindow.left),HL
+	LD	DE,MenuRowInset
+	ADD	HL,DE
+	LD	(UserDrawSeparator.x),HL
+
+	; Keep the stock 14-pixel rows as long as the saved background fits.
+	LD	A,(UserRows)
+	LD	E,A
+	LD	D,0
+	LD	BC,MenuMaxBody
+	CALL	Divis16X16
+	LD	A,C
+	CP	MenuMaxRowStep
+	JR	C,.rowStep
+	LD	A,MenuMaxRowStep
+.rowStep
+	LD	(UserRowStep),A
+	LD	C,A
+	LD	A,(UserRows)
+	LD	E,A
+	CALL	Mult8
+	LD	A,L
+	ADD	A,MenuFrameHeight
+	LD	(UserMenuWindow.height),A
+	NEG
+	SRL	A
+	LD	(UserMenuWindow.top),A
+	RET
+
+UserMenuLoop
+	CALL	UserClick
+	JR	C,UserMenuExecute
+	JP	NZ,UserMenuCancel
+	LD	C,#31
+	CALL	UserDSS
+	JR	Z,UserMenuLoop
+	LD	A,B
+	AND	#30
+	JR	NZ,UserMenuLoop
+	LD	A,E
+	CP	#1B
+	JP	Z,UserMenuCancel
+	CP	#0D
+	JR	Z,UserMenuExecute
+	OR	A
+	JR	NZ,UserHotkey
+	RES	7,D
+	LD	A,D
+	CP	#44
+	JP	Z,UserMenuCancel
+	LD	HL,UserSelectBackward
+	CP	#58
+	JR	Z,.previous
+	CP	#54
+	JR	Z,.previous
+	LD	HL,UserSelectForward
+	CP	#52
+	JR	Z,.next
+	CP	#56
+	JR	Z,.next
+	CP	#57
+	JR	Z,.home
+	CP	#51
+	JR	NZ,UserMenuLoop
+	LD	HL,UserSelectBackward
+	LD	A,(UserRows)
+	DEC	A
+	JR	.select
+.home
+	XOR	A
+	JR	.select
+.previous
+	LD	A,(UserSelected)
+	DEC	A
+	JR	.select
+.next
+	LD	A,(UserSelected)
+	INC	A
+.select
+	CALL	UserMouseReset
+	CALL	CallHL
+	CALL	UserRedrawSelection
+	JR	UserMenuLoop
+
+UserHotkey
+	CALL	UserFold
+	LD	C,A
+	LD	HL,UserHotkeys
+	LD	A,(UserRows)
+	LD	B,A
+	LD	D,0
+.find
+	LD	A,(HL)
+	CP	C
+	JR	Z,.run
+	INC	HL
+	INC	D
+	DJNZ	.find
+	JR	UserMenuLoop
+.run
+	LD	A,D
+	LD	(UserSelected),A
+
+UserMenuExecute
+	LD	A,(UserSelected)
+	CALL	UserRecord
+	EX	DE,HL
+	PUSH	HL
+	CALL	UserCloseWindow
+	POP	HL
+	LD	A,(WorkPage)
+	OUT	(PAGE3),A
+	LD	IX,UserObject
+	LD	DE,UserExpanded
+	LD	BC,MenuExpandedMax
+	XOR	A
+	CALL	ExpandPanelCommand
+	LD	A,(UserSavedPage)
+	OUT	(PAGE3),A
+	JP	C,UserLongCommand
+	JP	PrepareUserCommand
+UserMenuCancel
+	CALL	UserCloseWindow
+	XOR	A
+	RET
+UserCloseWindow
+	CALL	ResFire
+	CALL	MakeWindow
+	DB	#7F,0
+	RET
+
+; A is a proposed row. Find the next selectable row with wraparound.
+UserSelectForward
+	LD	HL,UserRows
+	CP	(HL)
+	JR	C,.test
+	XOR	A
+.test
+	PUSH	AF
+	CALL	UserRecord
+	LD	A,D
+	OR	E
+	JR	Z,.skip
+	POP	AF
+	RET
+.skip
+	POP	AF
+	INC	A
+	JR	UserSelectForward
+UserSelectBackward
+	BIT	7,A
+	JR	Z,.test
+	LD	A,(UserRows)
+	DEC	A
+.test
+	PUSH	AF
+	CALL	UserRecord
+	LD	A,D
+	OR	E
+	JR	Z,.skip
+	POP	AF
+	RET
+.skip
+	POP	AF
+	DEC	A
+	JR	UserSelectBackward
+CallHL
+	JP	(HL)
+
+; A = row, HL returns the label and DE the command address in WorkPage.
+UserRecord
+	LD	L,A
+	LD	H,0
+	ADD	HL,HL
+	ADD	HL,HL
+	LD	DE,UserEntries
+	ADD	HL,DE
+	LD	C,(HL)
+	INC	HL
+	LD	B,(HL)
+	INC	HL
+	LD	E,(HL)
+	INC	HL
+	LD	D,(HL)
+	LD	H,B
+	LD	L,C
+	RET
+
+UserRedrawSelection
+	LD	HL,UserSelected
+	CP	(HL)
+	RET	Z
+	PUSH	AF
+	LD	A,(HL)
+	LD	DE,#4F80
+	CALL	UserInvertRow
+	POP	AF
+	LD	(UserSelected),A
+	LD	DE,#804F
+
+; InvertRectan is also used by SetSelect1 in the pull-down menus.
+; Draw two halves because its packed width is an 8-bit count.
+UserInvertRow
+	PUSH	DE
+	CALL	UserRowTop
+	LD	C,A
+	LD	A,(UserRowStep)
+	LD	HX,A
+	LD	HL,(UserMenuWindow.width)
+	LD	DE,2*MenuRowInset
+	OR	A
+	SBC	HL,DE
+	SRL	H
+	RR	L
+	SRL	H
+	RR	L
+	LD	A,L
+	LD	LX,A
+	LD	HL,(UserMenuWindow.left)
+	LD	DE,MenuRowInset
+	ADD	HL,DE
+	POP	DE
+	PUSH	HL
+	PUSH	BC
+	PUSH	DE
+	PUSH	IX
+	CALL	InvertRectan
+	POP	IX
+	POP	DE
+	POP	BC
+	POP	HL
+	PUSH	BC
+	LD	C,LX
+	LD	B,0
+	SLA	C
+	RL	B
+	ADD	HL,BC
+	POP	BC
+	JP	InvertRectan
+
+; A = row index, returns the screen Y of its first pixel.
+UserRowTop
+	LD	E,A
+	LD	A,(UserRowStep)
+	LD	C,A
+	CALL	Mult8
+	LD	A,(UserMenuWindow.top)
+	ADD	A,L
+	ADD	A,MenuBodyTop
+	RET
+
+UserDrawRow
+	PUSH	AF
+	CALL	UserRecord
+	LD	A,H
+	OR	L
+	JP	Z,UserDrawSeparator
+	CALL	UserBuildLabel
+	POP	AF
+	PUSH	AF
+	LD	L,A
+	LD	H,0
+	LD	DE,UserHotkeys
+	ADD	HL,DE
+	LD	A,(UserLabelKey)
+	LD	(HL),A
+	POP	AF
+	CALL	UserRowTop
+	LD	C,A
+	LD	A,(UserRowStep)
+	SUB	8
+	SRL	A
+	ADD	A,C
+	LD	(UserPaintY),A
+	LD	C,A
+	LD	HL,(UserMenuWindow.left)
+	LD	DE,MenuTextInset
+	ADD	HL,DE
+	EX	DE,HL
+	LD	HL,UserRowText
+	LD	A,#80
+	CALL	PrnTxtLnIFF
+	LD	A,(UserKeyWidth)
+	OR	A
+	RET	Z
+	JP	UserDrawUnderline
+
+UserDrawSeparator
+	POP	AF
+	CALL	UserRowTop
+	LD	C,A
+	LD	A,(UserRowStep)
+	SRL	A
+	ADD	A,C
+	DEC	A
+	LD	(.y),A
+	CALL	MakeWindow
+	DB	#80,6				; Native horizontal line
+.x	DW	0
+.y	DW	0
+.width	DW	0
+	DB	0
+	RET
+
+UserDrawUnderline
+	ADD	A,A
+	LD	(.width),A
+	LD	HL,(UserKeyX)
+	ADD	HL,HL
+	LD	DE,(UserMenuWindow.left)
+	ADD	HL,DE
+	LD	DE,MenuTextInset
+	ADD	HL,DE
+	LD	(.x),HL
+	LD	A,(UserRowStep)
+	CP	8
+	LD	A,7
+	JR	Z,.position
+	INC	A
+.position
+	LD	HL,UserPaintY
+	ADD	A,(HL)
+	LD	(.y),A
+	CALL	MakeWindow
+	DB	#80,2				; One-pixel black fill
+.x	DW	0
+.y	DW	0
+.width	DW	0,1
+	DB	0,0
+	RET
+
+; Decode ampersands into a native font string and measure its visible span.
+; Return HL = packed width. Save the mnemonic's column and glyph width.
+UserBuildLabel
+	LD	A,(WorkPage)
+	OUT	(PAGE3),A
+	LD	DE,UserRowText
+	LD	BC,MenuColumns*256
+	LD	A,#FF
+	LD	(UserKeyIndex),A
+.next
+	LD	A,(HL)
+	INC	HL
+	OR	A
+	JR	Z,.terminate
+	CP	"&"
+	JR	NZ,.character
+	LD	A,(HL)
+	OR	A
+	JR	Z,.ampersand
+	INC	HL
+	CP	"&"
+	JR	Z,.character
+	LD	C,A
+	LD	A,MenuColumns
+	SUB	B
+	LD	(UserKeyIndex),A
+	LD	A,C
+	JR	.character
+.ampersand
+	LD	A,"&"
+.character
+	CP	9
+	JR	NZ,.store
+	LD	A," "
+.store
+	LD	(DE),A
+	INC	DE
+	DJNZ	.next
+.terminate
+	XOR	A
+	LD	(DE),A
+	LD	(UserKeyWidth),A
+	LD	A,(UserSavedPage)
+	OUT	(PAGE3),A
+	LD	A,C
+	CALL	UserFold
+	LD	(UserLabelKey),A
+	LD	HL,UserRowText
+	LD	DE,0
+	LD	C,0
+.measure
+	LD	A,(HL)
+	OR	A
+	JR	Z,.done
+	PUSH	HL
+	LD	H,high UserGlyphWidths
+	LD	L,A
+	LD	B,(HL)
+	LD	L,B
+	LD	H,0
+	ADD	HL,DE
+	LD	A,H
+	OR	A
+	JR	Z,.fits
+	LD	A,L
+	CP	low MenuLabelMax+1
+	JR	NC,.clip
+.fits
+	LD	A,(UserKeyIndex)
+	CP	C
+	JR	NZ,.advance
+	LD	(UserKeyX),DE
+	LD	A,B
+	LD	(UserKeyWidth),A
+.advance
+	EX	DE,HL
+	POP	HL
+	INC	HL
+	INC	C
+	JR	.measure
+.clip
+	POP	HL
+	LD	(HL),0
+.done
+	EX	DE,HL
+	LD	A,(UserKeyWidth)
+	OR	A
+	RET	NZ
+	LD	(UserLabelKey),A
+	RET
+
+UserMouseReset
+	PUSH	AF
+	LD	A,#FF
+	LD	(UserMouseRow),A
+	POP	AF
+	RET
+; Return carry to execute, NZ without carry to dismiss, Z to continue.
+UserClick
+	LD	A,(MouseFlag)
+	OR	A
+	RET	Z
+	LD	C,#03
+	RST	#30
+	AND	7
+	LD	B,A
+	LD	A,(UserMouseDown)
+	CPL
+	AND	B
+	LD	C,A
+	LD	A,B
+	LD	(UserMouseDown),A
+	LD	A,C
+	OR	A
+	RET	Z
+	PUSH	AF
+	LD	BC,(UserMenuWindow.left)
+	OR	A
+	SBC	HL,BC
+	JR	C,.outside
+	LD	BC,(UserMenuWindow.width)
+	SBC	HL,BC
+	JR	NC,.outside
+	LD	A,D
+	OR	A
+	JR	NZ,.outside
+	LD	A,E
+	LD	HL,UserMenuWindow.top
+	SUB	(HL)
+	JR	C,.outside
+	LD	HL,UserMenuWindow.height
+	CP	(HL)
+	JR	NC,.outside
+	POP	BC
+	BIT	0,B
+	JR	Z,.wait
+	SUB	MenuBodyTop
+	JR	C,.reset
+	LD	HL,UserRowStep
+	LD	C,0
+.row
+	SUB	(HL)
+	JR	C,.rowFound
+	INC	C
+	JR	.row
+.rowFound
+	LD	A,C
+	LD	HL,UserRows
+	CP	(HL)
+	JR	NC,.reset
+	PUSH	AF
+	CALL	UserRecord
+	LD	A,D
+	OR	E
+	JR	Z,.separator
+	POP	AF
+	LD	HL,UserMouseRow
+	CP	(HL)
+	JR	Z,.execute
+	LD	(HL),A
+	CALL	UserRedrawSelection
+	JR	.wait
+.separator
+	POP	AF
+.reset
+	CALL	UserMouseReset
+.wait
+	XOR	A
+	RET
+.outside
+	POP	AF
+	LD	A,1
+	OR	A
+	RET
+.execute
+	SCF
+	RET
+
+UserReadError
+	LD	HL,UserReadMessage
+	JR	UserErrorWithPath
+UserFormatError
+	LD	HL,UserFormatMessage
+	JR	UserErrorWithPath
+UserMissing
+	LD	HL,UserMissingMessage
+	JR	UserErrorNoPath
+UserLongCommand
+	LD	HL,UserLongMessage
+	JR	UserErrorNoPath
+UserInvalidCommand
+	LD	HL,UserInvalidMessage
+	JR	UserErrorNoPath
+
+UserErrorWithPath
+	LD	DE,(UserPath)
+	JR	UserError
+UserErrorNoPath
+	LD	DE,0
+UserError
+	PUSH	DE
+	PUSH	HL
+	CALL	MakeWindow
+	DB	1
+	DW	12,89,616,74
+	DB	2
+	DW	4,2,608,10
+	DB	1
+	DB	1
+	DW	280,3
+	DB	#1F,"User menu",0
+	DB	1
+	DW	284,61
+	DB	#80,"[ OK ]",0
+	DB	0
+	POP	HL
+	LD	DE,20
+	LD	C,104
+	LD	A,#80
+	CALL	PrnTxtLnIFF
+	POP	HL
+	LD	A,H
+	OR	L
+	JR	Z,.wait
+	LD	C,113
+.line
+	PUSH	BC
+	LD	B,75
+	LD	DE,UserRowText
+.more
+	LD	A,(HL)
+	OR	A
+	JR	Z,.last
+	LD	(DE),A
+	INC	DE
+	INC	HL
+	DJNZ	.more
+.last
+	XOR	A
+	LD	(DE),A
+	PUSH	HL
+	LD	HL,UserRowText
+	LD	DE,20
+	LD	A,#80
+	CALL	PrnTxtLnNorm
+	POP	HL
+	POP	BC
+	LD	A,C
+	ADD	A,8
+	LD	C,A
+	LD	A,(HL)
+	OR	A
+	JR	NZ,.line
+.wait
+	CALL	ResFire
+.key
+	LD	C,#31
+	CALL	UserDSS
+	JR	NZ,.close
+	LD	A,(MouseFlag)
+	OR	A
+	JR	Z,.key
+	LD	C,#03
+	RST	#30
+	BIT	0,A
+	JR	Z,.key
+.close
+	JP	UserMenuCancel
+
+UserMenuName	DB	"FN.MNU",0
+UserReadMessage	DB	"Cannot read user menu",0
+UserFormatMessage DB	"User menu has no usable entries or is damaged",0
+UserMissingMessage DB	"FN.MNU not found",0
+UserLongMessage	DB	"User menu command exceeds 128 bytes",0
+UserInvalidMessage DB	"Invalid user menu command",0
+UserPath	DW	0
+UserLocalPath	DS	264,0
+UserGlobalPath	DS	264,0
+UserObject	DS	13,0
+UserSavedPage	DB	0
+UserHandle	DB	0
+UserTruncated	DB	0
+UserFileEnd	DW	0
+UserNextLine	DW	0
+UserLineStart	DW	0
+UserPending	DW	0
+UserRows	DB	0
+UserItems	DB	0
+UserSelected	DB	0
+UserMouseRow	DB	0
+UserMouseDown	DB	0
+UserRowStep	DB	0
+UserPaintY	DB	0
+UserLabelKey	DB	0
+UserKeyIndex	DB	0
+UserKeyWidth	DB	0
+UserKeyX	DW	0
+UserHotkeys	DS	MenuRows,0
+UserEntries	DS	MenuRows*4,0
+UserRowText	DS	76,0
+
+; Prepare a command while both the main page and HelpPg are mapped.
+; Only the prepared, length-checked DSS argument is copied to UserPrepared.
+; Extra scratch space allows quotes and CD whitespace to be stripped first.
+PrepareUserCommand
+	LD	HL,UserExpanded
+	CALL	UserSkipBlanks
+	LD	A,(HL)
+	OR	A
+	JP	Z,UserInvalidCommand
+	LD	(UserCommandStart),HL
+	CALL	UserProgramToken
+	JP	C,UserInvalidCommand
+	LD	(UserArguments),HL
+	LD	HL,UserToken
+	LD	DE,UserCD
+	CALL	UserSamePath
+	JR	Z,.directory
+	LD	DE,UserChDir
+	LD	HL,UserToken
+	CALL	UserSamePath
+	JR	Z,.directory
+	CALL	UserIsShellCommand
+	JP	Z,.shell
+	LD	HL,(UserExtension)
+	LD	A,H
+	OR	L
+	JR	Z,.search
+	LD	DE,EXEExtension
+	CALL	UserSamePath
+	JP	Z,.exe
+	LD	HL,(UserExtension)
+	LD	DE,BATExtension
+	CALL	UserSamePath
+	JR	Z,.batch
+	JR	.shell
+.directory
+	LD	HL,(UserArguments)
+	CALL	UserSkipBlanks
+	LD	A,(HL)
+	OR	A
+	JR	Z,.shell
+	CALL	UserProgramToken
+	JP	C,UserInvalidCommand
+	CALL	UserSkipBlanks
+	LD	A,(HL)
+	OR	A
+	JP	NZ,UserInvalidCommand
+	LD	DE,UserBuilt
+	CALL	UserAbsoluteToken
+	LD	A,MenuChangeDir
+	JR	.finish
+.search
+	LD	DE,UserBuilt
+	CALL	UserAbsoluteToken
+	LD	(UserSuffix),DE
+	LD	HL,BATExtension
+	CALL	CopyString
+	CALL	UserCheckLength
+	JP	NC,UserLongCommand
+	CALL	UserFindProgram
+	JR	NC,.batch
+	LD	DE,(UserSuffix)
+	LD	HL,EXEExtension
+	CALL	CopyString
+	CALL	UserFindProgram
+	JR	NC,.arguments
+.shell
+	LD	HL,ShellFile
+	LD	DE,UserBuilt
+	CALL	CopyString
+	LD	HL,(UserCommandStart)
+	JR	.append
+.batch
+	LD	HL,ShellFile
+	LD	DE,UserBuilt
+	CALL	CopyString
+	CALL	UserAbsoluteToken
+	LD	A,(UserExtension+1)
+	OR	A
+	LD	HL,BATExtension
+	CALL	Z,CopyString
+	JR	.argsAtDE
+.exe
+	LD	DE,UserBuilt
+	CALL	UserAbsoluteToken
+	JR	.argsAtDE
+.arguments
+	LD	HL,(UserArguments)
+	LD	DE,UserBuilt
+	CALL	ConcatString
+	JR	.ready
+.argsAtDE
+	LD	HL,(UserArguments)
+.append
+	CALL	CopyString
+.ready
+	LD	A,MenuRunExe
+.finish
+	EX	AF,AF'
+	CALL	UserCheckLength
+	JP	NC,UserLongCommand
+	LD	HL,UserBuilt
+	LD	DE,UserPrepared
+	CALL	CopyString
+	EX	AF,AF'
+	RET
+
+; DE points to the terminator. Carry indicates that the length fits.
+UserCheckLength
+	EX	DE,HL
+	LD	DE,UserBuilt
+	OR	A
+	SBC	HL,DE
+	LD	BC,MenuCommandMax+1
+	OR	A
+	SBC	HL,BC
+	RET
+; Extract a filename token, optionally quoted. Leave the arguments
+; untouched. DSS 8.3 paths cannot contain spaces or embedded quotes.
+UserProgramToken
+	LD	DE,UserToken
+	LD	BC,0
+	LD	(UserExtension),BC
+	LD	A,(HL)
+	CP	'"'
+	JR	NZ,.next
+	LD	B,A
+	INC	HL
+.next
+	LD	A,(HL)
+	OR	A
+	JR	Z,.end
+	CP	B
+	JR	Z,.end
+	CP	'"'
+	SCF
+	RET	Z
+	CP	" "+1
+	JR	C,.end
+	CP	"\\"
+	JR	Z,.component
+	CP	":"
+	JR	Z,.component
+	CP	"."
+	JR	NZ,.store
+	LD	(UserExtension),DE
+	JR	.store
+.component
+	PUSH	BC
+	LD	BC,0
+	LD	(UserExtension),BC
+	POP	BC
+.store
+	LD	(DE),A
+	INC	DE
+	INC	HL
+	JR	.next
+.end
+	LD	A,B
+	OR	A
+	JR	Z,.terminate
+	CP	(HL)
+	SCF
+	RET	NZ
+	INC	HL
+	LD	A,(HL)
+	OR	A
+	JR	Z,.terminate
+	CP	" "
+	JR	Z,.terminate
+	CP	9
+	SCF
+	RET	NZ
+.terminate
+	XOR	A
+	LD	(DE),A
+	LD	A,(UserToken)
+	OR	A
+	RET	NZ
+	SCF
+	RET
+
+; Resolve a relative file or directory using the active panel path.
+UserAbsoluteToken
+	LD	A,(UserToken+1)
+	CP	":"
+	JR	Z,.token
+	LD	A,(UserToken)
+	CP	"\\"
+	JR	NZ,.relative
+	LD	A,(IY+BegPath)
+	LD	(DE),A
+	INC	DE
+	LD	A,":"
+	LD	(DE),A
+	INC	DE
+	JR	.token
+.relative
+	CALL	CopyPanelPath
+.token
+	LD	HL,UserToken
+	JP	CopyString
+
+UserFindProgram
+	LD	HL,UserBuilt
+	LD	DE,UserSearchInfo
+	LD	BC,#0119
+	LD	A,FA_ARCH+FA_SYSTEM+FA_HIDDEN+FA_RDONLY
+	JP	UserDSS
+
+; Built-ins take precedence over extensionless files of the same name.
+UserIsShellCommand
+	LD	HL,UserShellCommands
+.next
+	PUSH	HL
+	LD	DE,UserToken
+	CALL	UserSamePath
+	POP	HL
+	RET	Z
+	XOR	A
+	LD	BC,#FFFF
+	CPIR
+	CP	(HL)
+	JR	NZ,.next
+	INC	A
+	RET
+
+UserShellCommands
+	DB	"DIR",0,"ECHO",0,"ECHO.",0,"PATH",0,"MD",0,"REN",0,"DEL",0
+	DB	"RD",0,"INFO",0,"SET",0,"TIME",0,"DATE",0,"VER",0,"CLS",0
+	DB	"MKDIR",0,"RENAME",0,"ERASE",0,"RMDIR",0,"HELP",0
+	DB	"VERSION",0,"EXIT",0,"REBOOT",0,0
+
+UserCD		DB	"CD",0
+UserChDir	DB	"CHDIR",0
+UserCommandStart DW	0
+UserArguments	DW	0
+UserExtension	DW	0
+UserSuffix	DW	0
+UserExpanded	DS	MenuExpandedMax+1,0
+UserToken	DS	MenuExpandedMax+1,0

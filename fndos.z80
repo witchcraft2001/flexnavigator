@@ -314,3 +314,207 @@ MDNe	SUB	A
 
 
 
+
+; Copy the current directory record as an attribute byte and ASCIIZ name.
+; DE points to a buffer outside PAGE1, where the directory is mapped.
+ReadPanelEntry
+	IN	A,(PAGE1)
+	PUSH	AF
+	PUSH	DE
+	BIT	0,(IY+PanelFlg)
+	LD	A,(DIRpage1)
+	JR	Z,$+5
+	LD	A,(DIRpage2)
+	OUT	(PAGE1),A
+	LD	L,(IY+PanelFFl)
+	LD	H,(IY+PanelFFh)
+	LD	E,(IY+PanelCFl)
+	LD	D,(IY+PanelCFh)
+	ADD	HL,DE
+	ADD	HL,HL
+	ADD	HL,HL
+	ADD	HL,HL
+	LD	E,L
+	LD	D,H
+	ADD	HL,HL
+	ADD	HL,DE
+	SET	6,H
+	POP	DE
+	LD	BC,#000E
+	PUSH	HL
+	ADD	HL,BC
+	LDI
+	POP	HL
+	INC	HL
+	CALL	MakeDOSname
+	POP	AF
+	OUT	(PAGE1),A
+	RET
+
+; Copy the active panel directory, adding a backslash if needed.
+; DE is the destination and returns pointing at the terminator.
+CopyPanelPath
+	CALL	GetPanelPath
+CopyDirectoryPath
+	CALL	CopyString
+	DEC	HL
+	DEC	HL
+	LD	A,(HL)
+	CP	"\\"
+	RET	Z
+	LD	A,"\\"
+	LD	(DE),A
+	INC	DE
+	XOR	A
+	LD	(DE),A
+	RET
+
+GetPanelPath
+	PUSH	IY
+	POP	HL
+	LD	BC,BegPath
+	ADD	HL,BC
+	RET
+
+; HL = command template, DE = output, BC = available bytes excluding NUL,
+; IX = object name. A selects the legacy .ext handling of unknown ! sequences.
+ExpandPanelCommand
+	LD	(.legacyMode+1),A
+.next
+	LD	A,(HL)
+	INC	HL
+	OR	A
+	JR	Z,.done
+	CP	"!"
+	JR	NZ,.literal
+	LD	A,(HL)
+	CP	":"
+	JR	Z,.drive
+	CP	"\\"
+	JR	Z,.path
+	CP	"."
+	JR	NZ,.unknown
+	INC	HL
+	LD	A,(HL)
+	DEC	HL
+	CP	"!"
+	JR	NZ,.unknown
+	INC	HL
+	INC	HL
+	PUSH	HL
+	PUSH	IX
+	POP	HL
+	CALL	.copy
+	JR	.resume
+.drive
+	INC	HL
+	LD	A,(IY+BegPath)
+	CALL	.put
+	RET	C
+	LD	A,":"
+	JR	.literal
+.path
+	INC	HL
+	PUSH	HL
+	PUSH	BC
+	CALL	GetPanelPath
+	POP	BC
+	CALL	.copy
+	JR	C,.resume
+	DEC	HL
+	LD	A,(HL)
+	CP	"\\"
+	JR	Z,.resume
+	LD	A,"\\"
+	CALL	.put
+.resume
+	POP	HL
+	RET	C
+	JR	.next
+.unknown
+	EX	AF,AF'
+.legacyMode
+	LD	A,0
+	OR	A
+	JR	NZ,.oldLiteral
+	LD	A,(HL)
+	CP	"/"
+	JR	Z,.directoryName
+	LD	A,"!"
+	JR	.literal
+.oldLiteral
+	EX	AF,AF'
+	OR	A
+	JR	Z,.done
+.literal
+	CALL	.put
+	RET	C
+	JR	.next
+.done
+	LD	(DE),A
+	RET
+.copy
+	LD	A,(HL)
+	OR	A
+	RET	Z
+	CALL	.put
+	RET	C
+	INC	HL
+	JR	.copy
+.put
+	PUSH	AF
+	LD	A,B
+	OR	C
+	JR	Z,.full
+	POP	AF
+	LD	(DE),A
+	INC	DE
+	DEC	BC
+	OR	A
+	RET
+.full
+	POP	AF
+	SCF
+	RET
+
+; FN.MNU only. Find the last component after the drive prefix. A final
+; backslash leaves the preceding component selected, or an empty root name.
+.directoryName
+	INC	HL
+	PUSH	HL
+	PUSH	BC
+	CALL	GetPanelPath
+	POP	BC
+	INC	HL
+	INC	HL
+	PUSH	DE
+	LD	D,H
+	LD	E,L
+.scan
+	LD	A,(HL)
+	OR	A
+	JR	Z,.found
+	INC	HL
+	CP	"\\"
+	JR	NZ,.scan
+	LD	A,(HL)
+	OR	A
+	JR	Z,.found
+	LD	D,H
+	LD	E,L
+	JR	.scan
+.found
+	EX	DE,HL
+	POP	DE
+.copyName
+	LD	A,(HL)
+	OR	A
+	JR	Z,.resume
+	CP	"\\"
+	JR	Z,.resume
+	CALL	.put
+	INC	HL
+	JR	NC,.copyName
+	JR	.resume
+
+	ASSERT $ <= #C000			; Used while WorkPage is mapped at #C000.

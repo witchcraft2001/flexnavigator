@@ -19,9 +19,10 @@ EDITOR_SOURCES := $(wildcard editor/*.z80 editor/*.inc)
 VIEWER_SOURCES := $(wildcard viewer/*.z80 viewer/*.inc)
 COPY_DOCS := $(addprefix $(PACKAGE_DIR)/,FNHELP.TXT README.TXT)
 CHANGES := $(PACKAGE_DIR)/CHANGES.TXT
+USER_MENU := $(PACKAGE_DIR)/FN.MNU
 DOCS := $(COPY_DOCS) $(CHANGES)
 PLUGINS := $(addprefix $(PACKAGE_DIR)/FLX/,CDPLAYER.FLX FLX-DATE.FLX TEST.FLX)
-PACKAGE_FILES := $(EXE) $(DOCS) $(PLUGINS)
+PACKAGE_FILES := $(EXE) $(DOCS) $(USER_MENU) $(PLUGINS)
 
 MAME_RELEASE ?= $(or $(SPRINTER_MAME_RELEASE),../mame_images/mame_release_v306_25.05.2025)
 MAME ?= $(or $(SPRINTER_MAME),mame)
@@ -68,11 +69,12 @@ $(EXE): $(CORE_SOURCES) $(EDITOR_SOURCES) $(VIEWER_SOURCES) Makefile
 
 $(PACKAGE_DIR)/FNHELP.TXT: fnhelp.txt
 $(PACKAGE_DIR)/README.TXT: readme.txt
+$(USER_MENU): FN.MNU
 $(PACKAGE_DIR)/FLX/CDPLAYER.FLX: plugins/cdplayer/cdplayer.flx
 $(PACKAGE_DIR)/FLX/FLX-DATE.FLX: plugins/flx_date/flx-date.flx
 $(PACKAGE_DIR)/FLX/TEST.FLX: plugins/test/TEST.FLX
 
-$(COPY_DOCS) $(PLUGINS):
+$(COPY_DOCS) $(USER_MENU) $(PLUGINS):
 	@mkdir -p "$(@D)"
 	cp "$<" "$@"
 
@@ -100,6 +102,6 @@ $(FLOPPY): $(PACKAGE_FILES) Makefile
 		trap 'rm -f "$$image"' EXIT; \
 		$(MFORMAT) -i "$$image" -C -f 1440 -v FLEXNAV ::; \
 		$(MMD) -i "$$image" ::/FN ::/FN/FLX; \
-		$(MCOPY) -i "$$image" "$(EXE)" $(DOCS) ::/FN/; \
+		$(MCOPY) -i "$$image" "$(EXE)" $(DOCS) "$(USER_MENU)" ::/FN/; \
 		$(MCOPY) -i "$$image" $(PLUGINS) ::/FN/FLX/; \
 		mv "$$image" "$@"

@@ -143,7 +143,7 @@ MenuFile
 	CALL	MakeWindow
 	DEFB	#01
 	DEFW	#0004,#001A
-	DEFW	#00A0,#0036
+	DEFW	#00A0,#0044
 	DEFB	#01	;Text Line
 	DEFW	#0010,#0006
 	DEFB	#80
@@ -160,15 +160,23 @@ MenuFile
 	DEFW	#0064,#0014
 	DEFB	#80
 	DEFB	"CTRL+F9",0
+	DEFB	#01
+	DEFW	#0010,#0022
+	DEFB	#80
+	DEFB	"User menu...",0
+	DEFB	#01
+	DEFW	#0064,#0022
+	DEFB	#80
+	DEFB	"F2",0
 	DEFB	#06	;Horizontal line
-	DEFW	#0004,#0021
+	DEFW	#0004,#002F
 	DEFW	#0098
 	DEFB	#01	;Text Line
-	DEFW	#0010,#0028
+	DEFW	#0010,#0036
 	DEFB	#80
 	DEFB	"Exit",0
 	DEFB	#01	;Text Line
-	DEFW	#0064,#0028
+	DEFW	#0064,#0036
 	DEFB	#80
 	DEFB	"F10",0
 	DEFB	#00
@@ -176,8 +184,13 @@ MenuFile
 	SUB	A
 	LD	(CurMenu),A
 	LD	(SavPull+1),A
-	LD	A,#03
+	LD	A,#04
 	JP	MenuWork
+; ChangeSet and TestCoords close the File window before dispatching here.
+UserMenuFromFile
+	CALL	SetInvert
+	JP	UserMenu
+
 MenuSelect
 	CALL	ResInvert
 	SUB	A

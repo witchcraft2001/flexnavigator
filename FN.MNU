@@ -1,0 +1,8 @@
+; Flex Navigator user menu
+&Show active directory
+ECHO !\
+&Folder name
+ECHO [!/]
+-
+&Directory listing
+DIR !\
