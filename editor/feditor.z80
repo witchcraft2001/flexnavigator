@@ -7,18 +7,18 @@ StartOfEditor
 CursorX	  EQU	#00
 StringX	  EQU	#01
 CursAddX  EQU	#02
-CursorY	  EQU	#03
-LenString EQU	#04
-PrvLenStr EQU	#05
-ReadyStr  EQU	#06
-ReadyFile EQU	#07
-UndoReadyFile EQU #08
+CursorY	  EQU	#04
+LenString EQU	#05
+PrvLenStr EQU	#06
+ReadyStr  EQU	#07
+ReadyFile EQU	#08
+UndoReadyFile EQU #09
 TextLineLimit EQU #F0
 TextColumns EQU #4E
+TabWidth EQU 8
 PreviewBuffer=WorkBuffer+#100
 LineBuffer=WorkBuffer+#200
 TempBuffer=WorkBuffer+#300
-Step	  EQU	#08
 CursTimer EQU	#0E
 ;[]==========================================================[]
 	JP	FileEditor
@@ -35,6 +35,7 @@ FileEditor
 	LD	(IY+CursorX),A
 	LD	(IY+StringX),A
 	LD	(IY+CursAddX),A
+	LD	(IY+CursAddX+1),A
 	LD	(IY+CursorY),A
 	LD	(IY+ReadyStr),A
 	LD	(IY+ReadyFile),A
@@ -129,9 +130,9 @@ TEditLoop
 	cp	#2a		;Ctrl+Z
 	jp	z,Undo
 	CP	#54
-	JP	Z,TWordLeft
+	JP	Z,TWordLeft	;Ctrl+Left
 	CP	#56
-	JP	Z,TWordRight
+	JP	Z,TWordRight	;Ctrl+Right
 	CP	#58
 	JP	Z,TScrollUp
 	CP	#52
@@ -218,7 +219,8 @@ HEXmode
 EditData
 	DEFB	#00	;Cursor	X
 	DEFB	#00	;String	X
-	DEFB	#00	;Cursor	add X
+TextScrollX
+	DEFW	#0000	;Horizontal scroll in display columns
 	DEFB	#00	;Cursor	Y
 	DEFB	#00	;Len String
 	DEFB	#00	;Previos Len String
@@ -284,6 +286,7 @@ ASCIIEdit
 	LD	(PageShift),HL
 	LD	(IY+CursorY),0
 	LD	(IY+CursAddX),0
+	LD	(IY+CursAddX+1),0
 	CALL	GetString
 	POP	HL
 	LD	DE,(LineShift)
@@ -763,7 +766,7 @@ InitAlp	PUSH	HL
 	LD	(BarPgD),HL
 	LD	IX,EditVBar
 	CALL	InitScrBar
-	LD	HL,#00F0
+	LD	HL,TextLineLimit*TabWidth
 	LD	(CScrnX),HL
 	LD	IX,EditHBar
 	CALL	InitScrBar
