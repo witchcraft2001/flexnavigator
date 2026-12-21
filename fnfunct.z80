@@ -340,6 +340,7 @@ CopyLp1	EX	DE,HL
 	CP	#07
 	JP	NZ,CopyError2
 	CALL	OverWrite
+	JP	C,CopyError2
 CopyLp2	LD	(FHandle2),A
 
 	LD	HL,(ReadLen)
@@ -381,6 +382,7 @@ ReadLp1	INC	HL
 	LD	A,(FHandle1)
 	LD	C,#13
 	RST	#10
+	JP	C,CopyTransferError
 	CALL	NextProcess
 	POP	HL
 	LD	A,(HL)
@@ -394,12 +396,13 @@ ReadEnd
 	LD	DE,(ReadLen)
 	LD	A,D
 	OR	E
+	JR	Z,ReadEndDone
 	LD	A,(FHandle1)
 	LD	C,#13
-	PUSH	AF
-	CALL	NZ,#0010
-	POP	AF
-	CALL	NZ,NextProcess
+	RST	#10
+	JP	C,CopyTransferError
+	CALL	NextProcess
+ReadEndDone
 	POP	HL
 	POP	AF
 	OUT	(PAGE3),A
@@ -435,6 +438,7 @@ WriteL1	INC	HL
 	LD	A,(FHandle2)
 	LD	C,#14
 	RST	#10
+	JP	C,CopyTransferError
 	CALL	NextProcess
 	POP	HL
 	LD	A,(HL)
@@ -455,12 +459,13 @@ WriteEnd
 	LD	DE,(WriteLen)
 	LD	A,D
 	OR	E
+	JR	Z,WriteEndDone
 	LD	A,(FHandle2)
 	LD	C,#14
-	PUSH	AF
-	CALL	NZ,#0010
-	POP	AF
-	CALL	NZ,NextProcess
+	RST	#10
+	JP	C,CopyTransferError
+	CALL	NextProcess
+WriteEndDone
 	POP	HL
 	POP	AF
 	OUT	(PAGE3),A
@@ -579,18 +584,31 @@ CopyError1
 	POP	AF
 	CALL	DOSError
 	JP	CopyEnd
+CopyTransferError
+	POP	HL		; page list cursor
+	POP	DE		; saved catalog page in D
+	PUSH	AF		; preserve the DOS error during cleanup
+	LD	A,D
+	OUT	(PAGE3),A
+	CALL	DiscardCopyDestination
+	POP	AF
+	JP	CopyError2
 CopyBreak
 	POP	HL
 	POP	AF
 	OUT	(PAGE3),A
-	LD	A,(FHandle2)
-	LD	C,#12
-	RST	#10
+	CALL	DiscardCopyDestination
 	LD	A,(FHandle1)
 	LD	C,#12
 	RST	#10
 	LD	A,(MemIndef)
 	LD	C,#3E
+	RST	#10
+	JP	CopyEnd
+
+DiscardCopyDestination
+	LD	A,(FHandle2)
+	LD	C,#12
 	RST	#10
 	LD	IX,(AdrCopyFile)
 	LD	HL,(AdrCopyFile)
@@ -600,11 +618,12 @@ CopyBreak
 	CALL	MakeDOSname
 	POP	HL
 	LD	A,(IX+#0E)
-	LD	C,#0E		;DELETE
+	LD	C,#0E
 	PUSH	IY
 	RST	#10
 	POP	IY
-	JP	CopyEnd
+	RET
+
 ;--------------------------------------------------------------
 OverWrite
 	CALL	SetMouse

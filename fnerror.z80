@@ -1,6 +1,9 @@
 
 ;[]===========================================================[]
 DOSErrorR
+	CP	(ErrorWinsEnd-ErrorWins)/2
+	LD	HL,UnknownError
+	JR	NC,ShowDOSError
 	LD	HL,ErrorWins
 	ADD	A,A
 	ADD	A,L
@@ -11,6 +14,7 @@ DOSErrorR
 	INC	HL
 	LD	H,(HL)
 	LD	L,A
+ShowDOSError
 	LD	A,H
 	OR	L
 	RET	Z
@@ -41,7 +45,7 @@ ErrorWins
 	DEFW	#0000		;15
 	DEFW	#0000		;16
 	DEFW	#0000		;17
-	DEFW	#0000		;18
+	DEFW	WriteProtect	;18
 	DEFW	#0000		;19
 	DEFW	#0000		;1A
 	DEFW	#0000		;1B
@@ -49,6 +53,11 @@ ErrorWins
 	DEFW	#0000		;1D
 	DEFW	NoMemory	;1E
 	DEFW	#0000		;1F
+	DEFW	#0000		;20
+	DEFW	#0000		;21
+	DEFW	#0000		;22
+	DEFW	TooManyDirEntries	;23
+ErrorWinsEnd
 ;--------------------------------------------------------------
 InvDrive
 	CALL	MakeWindow
@@ -509,6 +518,84 @@ NoMemory
 	DEFB	#80
 	DEFB	"Ok",0
 	DEFB	#00
+WriteProtect
+	CALL	MakeWindow
+	DEFB	#01
+	DEFW	#00E0,#0058
+	DEFW	#00C0,#0030
+	DEFB	#02	;Head place
+	DEFW	#0004,#0002
+	DEFW	#00B8,#000A
+	DEFB	#01
+	DEFB	#01	;Text Line
+	DEFW	#0056,#0003
+	DEFB	#1F
+	DEFB	"Error",0
+	DEFB	#01	;Text Line
+	DEFW	37,#0012
+	DEFB	#80
+	DEFB	"Drive is write protected",0
+	DEFB	#04	;UpRectan
+	DEFW	#003C,#001E
+	DEFW	#0048,#000E
+	DEFB	#01	;Text Line
+	DEFW	#0058,#0021
+	DEFB	#80
+	DEFB	"Ok",0
+	DEFB	#00
+	JP	ErrorLp
+TooManyDirEntries
+	CALL	MakeWindow
+	DEFB	#01
+	DEFW	#00E0,#0058
+	DEFW	#00C0,#0030
+	DEFB	#02	;Head place
+	DEFW	#0004,#0002
+	DEFW	#00B8,#000A
+	DEFB	#01
+	DEFB	#01	;Text Line
+	DEFW	#0056,#0003
+	DEFB	#1F
+	DEFB	"Error",0
+	DEFB	#01	;Text Line
+	DEFW	30,#0012
+	DEFB	#80
+	DEFB	"Too many directory entries",0
+	DEFB	#04	;UpRectan
+	DEFW	#003C,#001E
+	DEFW	#0048,#000E
+	DEFB	#01	;Text Line
+	DEFW	#0058,#0021
+	DEFB	#80
+	DEFB	"Ok",0
+	DEFB	#00
+	JP	ErrorLp
+UnknownError
+	CALL	MakeWindow
+	DEFB	#01
+	DEFW	#00E0,#0058
+	DEFW	#00C0,#0030
+	DEFB	#02	;Head place
+	DEFW	#0004,#0002
+	DEFW	#00B8,#000A
+	DEFB	#01
+	DEFB	#01	;Text Line
+	DEFW	#0056,#0003
+	DEFB	#1F
+	DEFB	"Error",0
+	DEFB	#01	;Text Line
+	DEFW	60,#0012
+	DEFB	#80
+	DEFB	"Unknown Error",0
+	DEFB	#04	;UpRectan
+	DEFW	#003C,#001E
+	DEFW	#0048,#000E
+	DEFB	#01	;Text Line
+	DEFW	#0058,#0021
+	DEFB	#80
+	DEFB	"Ok",0
+	DEFB	#00
+	JP	ErrorLp
 ErrorLp
 	LD	IX,ErrorTab3
 	CALL	TestCoords

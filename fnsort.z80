@@ -43,6 +43,15 @@ ReadDIR
 	INC	HL
 	DJNZ	$-2
 	CALL	FindFILES
+	JR	C,.findError
+	XOR	A
+	JR	.saveError
+.findError
+	CP	#23
+	JR	Z,.saveError
+	XOR	A
+.saveError
+	LD	(DirectoryReadError),A
 	LD	E,LX
 	LD	D,HX
 	LD	HL,(AdrNxtFile)
@@ -58,7 +67,12 @@ ReadDIR
 	LD	A,(IY+SortFlg)
 	AND	#0F
 	CALL	NZ,SortDIR
-	RET 
+	LD	A,(DirectoryReadError)
+	OR	A
+	RET	Z
+	JP	DOSError
+DirectoryReadError
+	DB	0
 AdrNxtFile
 	DEFW	#0000
 FileAtribut
@@ -101,7 +115,7 @@ FindFILESm
 	LD	DE,WorkBuffer
 	LD	BC,#0019
 	LD	A,(FileAtribut)
-	AND	%00010111
+	AND	%00110111
 	PUSH	IY
 	PUSH	IX
 	PUSH	DE
@@ -124,11 +138,16 @@ FFILEm1	LD	A,(WorkBuffer+32)
 	POP	IX
 	POP	IY
 	JR	NC,FFILEm1
+	CP	#23
+	JR	NZ,.filePass
+	SCF
+	RET
+.filePass
 	LD	HL,FILEmask
 	LD	DE,WorkBuffer
 	LD	BC,#0019
 	LD	A,(FileAtribut)
-	AND	%11100111
+	AND	%00100111
 	PUSH	IY
 	PUSH	IX
 	PUSH	DE
@@ -157,7 +176,10 @@ InsFileInfo
 	ADD	HL,BC
 	SBC	HL,BC
 	EX	DE,HL
-	RET	C
+	JR	NC,.haveRoom
+	LD	A,#23
+	RET
+.haveRoom
 	SUB	A
 	LD	(DE),A
 	INC	DE
