@@ -12,6 +12,10 @@ LenString EQU	#04
 PrvLenStr EQU	#05
 ReadyStr  EQU	#06
 ReadyFile EQU	#07
+UndoReadyFile EQU #08
+TextLineLimit EQU #F0
+TextColumns EQU #4E
+PreviewBuffer=WorkBuffer+#100
 LineBuffer=WorkBuffer+#200
 TempBuffer=WorkBuffer+#300
 Step	  EQU	#08
@@ -220,6 +224,7 @@ EditData
 	DEFB	#00	;Previos Len String
 	DEFB	#00	;Ready String
 	DEFB	#00	;Ready File
+	DEFB	#00	;Saved state before editing this row
 CurLine
 	DEFW	#0000
 EquipLines
@@ -243,6 +248,8 @@ SaveLen
 	DEFW	#0000
 ;[]==========================================================[]
 ChEditor
+	CALL	PutString
+	RET	C
 	LD	HL,EditorBegin
 	EX	(SP),HL
 	LD	A,(EditMode)
@@ -253,31 +260,44 @@ ASCIIEdit
 	LD	HL,(LineShift)
 	LD	E,(IY+CursorX)
 	SRL	E
-	LD	D,#00
+	LD	D,0
+	ADD	HL,DE
+	LD	DE,(FileLenght)
+	OR	A
+	SBC	HL,DE
+	JR	C,.inFile
+	LD	HL,0
+.inFile
 	ADD	HL,DE
 	PUSH	HL
+	LD	A,H
+	CP	D
+	JR	NZ,.inside
+	LD	A,L
+	CP	E
+	JR	Z,.atEnd
+.inside
 	INC	HL
+.atEnd
 	CALL	SearchUp
 	LD	(LineShift),HL
 	LD	(PageShift),HL
-	SUB	A
-	LD	(IY+StringX),A
-	LD	(IY+CursorY),A
-	PUSH	HL
+	LD	(IY+CursorY),0
+	LD	(IY+CursAddX),0
 	CALL	GetString
-	POP	DE
 	POP	HL
+	LD	DE,(LineShift)
 	OR	A
 	SBC	HL,DE
 	LD	A,L
 	CP	(IY+LenString)
-	JR	C,$+5
+	JR	C,.position
 	LD	A,(IY+LenString)
-	DEC	A
+.position
 	LD	(IY+StringX),A
-	JP	TCursorRight
+	CALL	TextColumnFromIndex
+	JP	PositionTextCursor
 HEXEdit
-	CALL	PutString
 	LD	HL,(LineShift)
 	LD	A,(IY+StringX)
 	CP	(IY+LenString)
@@ -301,6 +321,7 @@ HEXEdit
 ;[]==========================================================[]
 EditorExit
 	CALL	PutString
+	RET	C
 	CALL	ResCursor
 	LD	A,(IY+ReadyFile)
 	OR	A
@@ -734,7 +755,6 @@ InitAlp	PUSH	HL
 	POP	DE
 	INC	DE
 	JR	NC,InitAlp
-	DEC	DE
 	LD	(EquipLines),DE
 	LD	(ELines),DE
 	LD	HL,TBarU

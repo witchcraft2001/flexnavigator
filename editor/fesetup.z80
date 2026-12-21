@@ -102,6 +102,7 @@ ReadEditorIni
 ;[]==========================================================[]
 EditorSetup
 	CALL	PutString
+	RET	C
 	CALL	ResCursor
 
 	LD	A,(QuitAsk.param)
