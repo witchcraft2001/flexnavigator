@@ -14,25 +14,13 @@ InitVMode
 InitVM0	LD	HL,WorkBuffer
 	LD	C,#EF
 	RST	#08
-	LD	HL,#FFFD
+	LD	HL,#FEFF		; Sprinter-2000 configuration
 	OR	A
 	SBC	HL,BC
 	JR	Z,InitVM1
-	SUB	A
-	LD	BC,#1FFD
-	OUT	(C),A
-	IN	A,(#C9)
-	PUSH	AF
-	LD	C,#F1
-	CALL	#3D14
-	SUB	A
-	OUT	(BORDER),A
-	POP	AF
-	OUT	(#C9),A
-	LD	A,#01
-	LD	BC,#1FFD
-	OUT	(C),A
-	CALL	InitComPorts
+	LD	A,#FD		; Sprinter-2000 setup configuration page
+	LD	C,#F3
+	RST	#08
 InitVM1	LD	BC,#0050
 	LD	A,#82
 	RST	#10
@@ -45,39 +33,6 @@ InitPAL	LD	HL,PALETTE
 	RST	#08
 	RET 
 
-ComA	EQU	#19
-DataA	EQU	#18
-LPT1C	EQU	#1D
-LPT2C	EQU	#1F
-
-InitComPorts
-	LD	A,#00
-	OUT	(ComA),A
-	LD	A,#01
-	OUT	(ComA),A
-	LD	A,#00		;#18
-	OUT	(ComA),A
-	LD	A,#03
-	OUT	(ComA),A
-	LD	A,#C1
-	OUT	(ComA),A
-	LD	A,#04
-	OUT	(ComA),A
-	LD	A,#07		;#05
-	OUT	(ComA),A
-	LD	A,#05
-	OUT	(ComA),A
-	LD	A,#60
-	OUT	(ComA),A
-	LD	A,#8F
-	OUT	(LPT1C),A
-	LD	A,#CF
-	LD	BC,LPT2C
-	OUT	(C),A
-	LD	A,#FF
-	OUT	(C),A
-	RET 
-;[]----------------------------------------------------------[]
 ResVMode
 ResVModeE
 VScrn	LD	B,#00
@@ -106,7 +61,7 @@ InitDrivers
 	LD	A,(FNIndef)
 	LD	C,#3E
 	RST	#10
-	LD	BC,#FF41
+	LD	BC,#1E41
 	RST	#10
 NoEnMemory
 	DEFB	"Not enough memory to run program.",#0D,#0A,#00
@@ -117,12 +72,8 @@ InitDrv
 	RST	#08
 InDrv0	LD	C,#02
 	RST	#10
-	LD	C,#01
-	RST	#10
-	PUSH	AF
-	CALL	C,DOSError
-	POP	AF
 	JR	C,InDrv0
+	LD	A,C			; number of drives from DSS
 	CP	12
 	JR	C,$+4
 	LD	A,11
@@ -160,7 +111,14 @@ InitFlg	LD	A,#00
 	JR	NZ,$+4
 	LD	C,#02
 	RST	#30
-	RET 
+	LD	C,#5A
+	RST	#08
+	LD	HL,BIOS_SHARED_INT_VERSION-1
+	OR	A
+	SBC	HL,DE
+	RET	NC
+	LD	A,BIOS_INT_ACTIVE
+	JP	SetSharedInterrupt
 FirstInit
 	LD	BC,0009h			; узнать boot-диск системы
 	RST	10h
@@ -213,9 +171,6 @@ FirstInit
 	RST	#10
 	POP	AF
 	LD	C,#12
-	RST	#10
-	LD	HL,LeftPanel+BegPath
-	LD	C,#1D
 	RST	#10
 	LD	HL,WorkBuffer
 	LD	DE,SetupHead
@@ -296,6 +251,9 @@ InDrv4	ADD	HL,BC
 	LD	A,(HelpPg)
 	LD	C,PAGE1
 	CALL	Resident
+	LD	HL,LeftPanel+BegPath
+	LD	C,#1D
+	RST	#10
 	LD	A,#01
 	LD	(InitFlg+1),A
 	RET 
@@ -306,7 +264,17 @@ ResDrivers
 	LD	A,(BuffInd)
 	LD	C,#3E
 	RST	#10
-	RET 
+	XOR	A
+SetSharedInterrupt
+	LD	BC,PAGE2
+	IN	B,(C)
+	PUSH	AF
+	LD	A,BIOS_SYSTEM_PAGE
+	OUT	(PAGE2),A
+	POP	AF
+	LD	(#8000 + BIOS_INT_ID),A
+	OUT	(C),B
+	RET
 ;[]==========================================================[]
 InitScreen
 	CALL	MakeWindow

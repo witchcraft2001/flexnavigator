@@ -283,6 +283,8 @@ GetFileName:
 	LD	A,(DOSinp + 1)		; в ком.строке указан абсолютный путь к файлу (с диском)
 	CP	":"
 	JR	nz,.panelSearch
+	ld	hl,DOSinp
+	jp	CopyWord
 .notFound:
 	ld	de,DOSinp		;копируем буфер ком.строки в буфер
 	ld	hl,(.str)

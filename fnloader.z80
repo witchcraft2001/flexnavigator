@@ -1,10 +1,11 @@
 		DEVICE ZXSPECTRUM128
 		include	"fn_export.inc"
+		include	"fnconst.inc"
 		org	0x80EA
 ;		section	.text
 
 EXEhead:	db	"EXE"
-		db	0			; +3
+		db	1			; EXE format version
 		dw	EntryExec-EXEhead
 		dw	0x0000			; +4
 		dw	EXEend-EntryExec	; +8
@@ -28,7 +29,7 @@ EntryExec:	DI
 		LD	HL, .incor_dos_str
 		LD	C, 0x5C			; print text
 		RST	0x10
-		LD	BC, 0xFF41
+		LD	BC, 0x2641
 		RST	0x10			; exit
 .next1
 		LD	BC, 0x063D
@@ -37,7 +38,7 @@ EntryExec:	DI
 		LD	HL, .no_memory_str
 		LD	C, 0x5C			; print text
 		RST	0x10
-		LD	BC, 0xFF41
+		LD	BC, 0x1E41
 		RST	0x10			; exit
 .next2
 		LD	(.hMem), A		; memory handle
@@ -92,17 +93,21 @@ EntryExec:	DI
 		; LD	DE, 0xC000
 		; call	UnHrust
 
-		LD	A, (.HPg)		;FNHELP
-		OUT	(0xE2), A
-		LD	HL, FNHelp	;0xffff-(FNHelpEnd-FNHelp)
+		IN	A, (PAGE1)
+		PUSH	AF
+		LD	A, (.HPg)
+		OUT	(PAGE3), A
+		OUT	(PAGE1), A
+		LD	HL, FNHelp
 		LD	DE, FNHelpEnd-FNHelp
 		LD	A, (.hFile)
 		LD	C, 0x13
 		RST	0x10
+		EX	AF, AF'
+		POP	AF
+		OUT	(PAGE1), A
+		EX	AF, AF'
 		JP	C, .disk_error
-		; LD	HL, 0xffff-(FNHelpEnd-FNHelp)		;Распаковка FNHELP
-		; LD	DE, 0xC000
-		; call	UnHrust
 
 		LD	A, (.FNPg)		;FNFONT
 		OUT	(0xE2), A
@@ -119,8 +124,16 @@ EntryExec:	DI
 		LD	A, (.hFile)
 		LD	C, 0x12
 		RST	0x10			;close file
+		LD	A, BIOS_SYSTEM_PAGE
+		OUT	(PAGE3), A
+		LD	HL, 0xC000 + BIOS_INT_VECTOR
+		LD	(HL), 0x38
+		INC	HL
+		LD	(HL), 0
+		IN	A, (PAGE0)
+		LD	(0xC000 + BIOS_INT_PAGE), A
 		LD	A, (.MPg)
-		OUT	(0xE2), A
+		OUT	(PAGE3), A
 		LD	A, (.hMem)
 		LD	(FNIndef), A
 		LD	HL, .FPg
@@ -129,6 +142,7 @@ EntryExec:	DI
 		LDIR
 		JP	EntryPoint
 .disk_error:
+		PUSH	AF
 		LD	A, (.hMem)		; free memory
 		LD	C, 0x3E
 		RST	0x10
@@ -138,7 +152,8 @@ EntryExec:	DI
 		LD	HL, .load_err_str
 		LD	C, 0x5C			; print text
 		RST	0x10
-		LD	BC, 0xFF41
+		POP	BC
+		LD	C, 0x41
 		RST	10h			; exit
 
 .hFile		db	0x00
@@ -155,9 +170,7 @@ EntryExec:	DI
 .copyright_str:	db	0x0D, 0x0A
 		db	"The Flex Navigator, ver."
 		include "version.inc"		;Manager version
-		db	0x0D, 0x0A
-		db	"Original version (C) 2000, Enin Anton, St-Petersburg.", 0x0D, 0x0A
-		db	"Modified version (C) 2021, Mikhaltchenkov Dmitry, Rostov-on-Don.", 0x0D, 0x0A, 0x00
+		db	0x0D, 0x0A, 0x00
 .incor_dos_str:	db	"Incorrect DOS version, need DOS 1.00 or high.", 0x0D, 0x0A, 0x00
 .no_memory_str:	db	"Not enough memory to load program.", 0x0D, 0x0A, 0x00
 .load_err_str:	db	"Disk loading error.", 0x0D, 0x0A, 0x00

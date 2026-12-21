@@ -67,7 +67,7 @@ EntryPoint:
 ;Старт
 StartPoint:
 	DI
-	LD	SP,0x85FF
+	LD	SP,0x8600
 BEGCOM	SUB	A
 	OUT	(BORDER),A
 	LD	A,0xC0
@@ -140,7 +140,7 @@ MouseOnOff
 	LD	A,(MouseFlag)
 	XOR	0x01
 	LD	(MouseFlag),A
-	LD	C,0x01
+	LD	C,0x00
 	JR	NZ,$+4
 	LD	C,0x02
 	RST	0x30

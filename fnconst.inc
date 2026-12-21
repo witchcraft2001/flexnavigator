@@ -5,6 +5,12 @@ PAGE0	EQU	#82
 PAGE1	EQU	#A2
 PAGE2	EQU	#C2
 PAGE3	EQU	#E2
+BIOS_SYSTEM_PAGE EQU #FE
+BIOS_INT_VECTOR  EQU #0124
+BIOS_INT_PAGE    EQU #0126
+BIOS_INT_ID      EQU #0127
+BIOS_INT_ACTIVE  EQU #AA
+BIOS_SHARED_INT_VERSION EQU #0237	; 2.55 (binary minor version)
 COUNT	EQU	#00
 ;[]----------------------------------------------------------[]
 PanelCol EQU	#09
