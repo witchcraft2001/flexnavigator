@@ -10,8 +10,6 @@ cd ..\viewer
 call MAKE_fviewer.bat
 if errorlevel 1 goto ERR
 cd ..
-call MAKE_FN.bat
-if errorlevel 1 goto ERR
 echo Compressing modules...
 rem del /Q bin\*.hst
 rem tools\hrust.exe bin\fnmain.bin bin\fnmain.hst
