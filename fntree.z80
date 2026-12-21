@@ -378,7 +378,7 @@ LoadDIR
 	LD	DE,WorkBuffer
 	LD	BC,#0119
 	LD	A,(FileAtribut)
-	AND	%00010111
+	AND	%00110111
 	PUSH	IX
 	PUSH	DE
 	RST	#10
@@ -386,11 +386,12 @@ LoadDIR
 	POP	IX
 	JR	C,FndFLtrE
 FndFLtr	LD	A,(WorkBuffer+32)
-	BIT	4,A
-	CALL	NZ,InsFileTree
+	AND	#10
+	CP	#10
+	CALL	Z,InsFileTree
 	JR	C,FndFLtrE
 	LD	DE,WorkBuffer
-	LD	BC,#001A
+	LD	C,#1A
 	PUSH	IX
 	PUSH	DE
 	RST	#10

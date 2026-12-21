@@ -1271,41 +1271,29 @@ TDeleteWord
 	DEC	C
 	LD	A,(HL)
 	CP	#09
-	JR	Z,DWord1
+	JR	Z,DWord2
 	CP	#20
-	JR	Z,DWord1
+	JR	Z,DWord2
 	CP	","
-	JR	Z,DWord1
+	JR	Z,DWord2
 	CP	"."
-	JR	Z,DWord1
+	JR	Z,DWord2
 	DEC	B
 	JR	Z,DWord2
 DWord0	DEC	L
 	DEC	C
 	LD	A,(HL)
 	CP	#09
-	JR	Z,DWord2-2
+	JR	Z,DWordKeepDelimiter
 	CP	#20
-	JR	Z,DWord2-2
+	JR	Z,DWordKeepDelimiter
 	CP	","
-	JR	Z,DWord2-2
+	JR	Z,DWordKeepDelimiter
 	CP	"."
-	JR	Z,DWord2-2
+	JR	Z,DWordKeepDelimiter
 	DJNZ	DWord0
 	JR	DWord2
-DWord1
-	LD	A,(HL)
-	CP	#09
-	JR	Z,$+14
-	CP	#20
-	JR	Z,$+10
-	CP	","
-	JR	Z,$+6
-	CP	"."
-	JR	NZ,DWord2-2
-	DEC	L
-	DEC	C
-	DJNZ	DWord1
+DWordKeepDelimiter
 	INC	L
 	INC	C
 DWord2	LD	A,(IY+StringX)
@@ -1460,13 +1448,13 @@ WordLf0	DEC	L
 	DEC	C
 	LD	A,(HL)
 	CP	#09
-	JR	Z,WordLf1
+	JR	Z,WordLfSkipSeparator
 	CP	#20
-	JR	Z,WordLf1
+	JR	Z,WordLfSkipSeparator
 	CP	","
-	JR	Z,WordLf1
+	JR	Z,WordLfSkipSeparator
 	CP	"."
-	JR	Z,WordLf1
+	JR	Z,WordLfSkipSeparator
 	DJNZ	WordLf0
 	JR	WordLf2
 WordLf1	LD	A,(HL)
@@ -1478,6 +1466,7 @@ WordLf1	LD	A,(HL)
 	JR	Z,$+6
 	CP	"."
 	JR	NZ,WordLf2-1
+WordLfSkipSeparator
 	DEC	L
 	DEC	C
 	DJNZ	WordLf1
@@ -1497,13 +1486,13 @@ TWordRight
 	LD	C,L
 WordRg0	LD	A,(HL)
 	CP	#09
-	JR	Z,WordRg1
+	JR	Z,WordRgSkipSeparator
 	CP	#20
-	JR	Z,WordRg1
+	JR	Z,WordRgSkipSeparator
 	CP	","
-	JR	Z,WordRg1
+	JR	Z,WordRgSkipSeparator
 	CP	"."
-	JR	Z,WordRg1
+	JR	Z,WordRgSkipSeparator
 	INC	L
 	INC	C
 	DJNZ	WordRg0
@@ -1517,6 +1506,7 @@ WordRg1	LD	A,(HL)
 	JR	Z,$+6
 	CP	"."
 	JR	NZ,WordRg2
+WordRgSkipSeparator
 	INC	L
 	INC	C
 	DJNZ	WordRg1

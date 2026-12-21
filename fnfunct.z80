@@ -1086,6 +1086,11 @@ RNfile	DEFB	"            ",0
 	LD	A,(NameLen)
 	OR	A
 	RET	Z
+	LD	HL,Name
+	LD	E,A
+	LD	D,0
+	ADD	HL,DE
+	LD	(HL),0		; terminate the new name before using it
 	CALL	SetClock
 	LD	HL,SetMouse
 	EX	(SP),HL
