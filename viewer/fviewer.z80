@@ -1,5 +1,5 @@
 	device zxspectrum128
-	INCLUDE	"..\FNEQU.z80";,#0B
+	INCLUDE	"../fnequ.z80";,#0B
 	ORG	#C000;,VIEWpg
 StartOfViewer
 LineBuffer=WorkBuffer+#300
@@ -1255,9 +1255,9 @@ ProcFlag
 ProcentTab
 	DEFS	505,0
 ;[]==========================================================[]
-	INCLUDE	"FVTEXT.z80";,#0C
-	INCLUDE	"FVHEX.z80";,#0D
-	INCLUDE	"FVPRN.z80";,#0E
+	INCLUDE	"fvtext.z80";,#0C
+	INCLUDE	"fvhex.z80";,#0D
+	INCLUDE	"fvprn.z80";,#0E
 ;[]==========================================================[]
 ASCIItab
     DEFW #0050,#0230,#001C,#007F,#00,#0000,TLineUpMs,TBegFile

@@ -1,5 +1,5 @@
 	device zxspectrum128
-	INCLUDE	"..\FNEQU.z80";,#0B
+	INCLUDE	"../fnequ.z80";,#0B
 	INCLUDE	"..\fn_export.inc"
 	INCLUDE	"..\dss_equ.z80"
 	ORG	#C000;,EDITpg
@@ -1048,12 +1048,12 @@ ScSCRN1	LD	A,D
 	EI 
 	RET 
 ;[]==========================================================[]
-	INCLUDE	"FEDOS.z80";,#0C
-	INCLUDE	"FETEXT.z80";,#0D
+	INCLUDE	"fedos.z80";,#0C
+	INCLUDE	"fetext.z80";,#0D
 ;	INCLUDE	"FETEXT.1",#0E
-	INCLUDE	"FEHEX.z80";,#0F
-	INCLUDE	"FEPRN.z80";,#10
-	INCLUDE "FESETUP.z80"
+	INCLUDE	"fehex.z80";,#0F
+	INCLUDE	"feprn.z80";,#10
+	INCLUDE "fesetup.z80"
 ;[]==========================================================[]
 ASCIItab
     DEFW #0000,#0270,#001C,#00E4,#00,#0000,TNewCrPos,#0000
