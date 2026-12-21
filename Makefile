@@ -1,5 +1,6 @@
 SJASMPLUS ?= sjasmplus
 ZIP ?= zip
+ICONV ?= iconv
 MFORMAT ?= mformat
 MMD ?= mmd
 MCOPY ?= mcopy
@@ -16,7 +17,9 @@ FLOPPY := $(BUILD_DIR)/fn.img
 CORE_SOURCES := $(filter-out fn_export.inc,$(wildcard *.z80 *.inc)) fnfont.bin fnhelp_t.bin
 EDITOR_SOURCES := $(wildcard editor/*.z80 editor/*.inc)
 VIEWER_SOURCES := $(wildcard viewer/*.z80 viewer/*.inc)
-DOCS := $(addprefix $(PACKAGE_DIR)/,FNHELP.TXT README.TXT CHANGES.TXT)
+COPY_DOCS := $(addprefix $(PACKAGE_DIR)/,FNHELP.TXT README.TXT)
+CHANGES := $(PACKAGE_DIR)/CHANGES.TXT
+DOCS := $(COPY_DOCS) $(CHANGES)
 PLUGINS := $(addprefix $(PACKAGE_DIR)/FLX/,CDPLAYER.FLX FLX-DATE.FLX TEST.FLX)
 PACKAGE_FILES := $(EXE) $(DOCS) $(PLUGINS)
 
@@ -65,14 +68,21 @@ $(EXE): $(CORE_SOURCES) $(EDITOR_SOURCES) $(VIEWER_SOURCES) Makefile
 
 $(PACKAGE_DIR)/FNHELP.TXT: fnhelp.txt
 $(PACKAGE_DIR)/README.TXT: readme.txt
-$(PACKAGE_DIR)/CHANGES.TXT: changes.txt
 $(PACKAGE_DIR)/FLX/CDPLAYER.FLX: plugins/cdplayer/cdplayer.flx
 $(PACKAGE_DIR)/FLX/FLX-DATE.FLX: plugins/flx_date/flx-date.flx
 $(PACKAGE_DIR)/FLX/TEST.FLX: plugins/test/TEST.FLX
 
-$(DOCS) $(PLUGINS):
+$(COPY_DOCS) $(PLUGINS):
 	@mkdir -p "$(@D)"
 	cp "$<" "$@"
+
+$(CHANGES): changes.txt Makefile
+	@mkdir -p "$(@D)"
+	@set -eu; \
+		work=$$(mktemp -d "$(@D)/changes.XXXXXX"); \
+		trap 'rm -rf "$$work"' EXIT; \
+		$(ICONV) -f UTF-8 -t CP866 "$<" > "$$work/CHANGES.TXT"; \
+		mv "$$work/CHANGES.TXT" "$@"
 
 $(ARCHIVE): $(PACKAGE_FILES) Makefile
 	@mkdir -p "$(@D)"
