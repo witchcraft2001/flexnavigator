@@ -109,6 +109,12 @@ RunDOSline
 	LD	A,(DOSslen)
 	OR	A
 	JP	Z,OpenFile
+	; The DSS command parser reads a zero-terminated string.
+	LD	E,A
+	LD	D,0
+	LD	HL,DOSinp
+	ADD	HL,DE
+	LD	(HL),0
 	CALL	SaveDOSline
 	LD	HL,DOSinp
 	LD	A,(HL)
@@ -439,7 +445,16 @@ GetDOShistory
 	LD	C,A
 	LD	B,#00
 	LDIR 
-	SUB	A
+	; History stores only the characters. Clear the previous command's tail.
+	LD	A,(IX+#00)
+	SUB	(IX+#04)
+	INC	A
+	LD	B,A
+	XOR	A
+.clearTail
+	LD	(DE),A
+	INC	DE
+	DJNZ	.clearTail
 	LD	(IX+#03),A
 	POP	AF
 	INC	A
