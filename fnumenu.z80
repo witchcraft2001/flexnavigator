@@ -5,6 +5,7 @@ MenuFileLimit	EQU	#3FFF
 MenuRows	EQU	26
 MenuColumns	EQU	70
 MenuCommandMax	EQU	128
+ShellCommandMax	EQU	127		; DSS 1.71.64 can fail to return at 128
 MenuExpandedMax	EQU	256
 MenuMinWidth	EQU	160
 MenuMaxWidth	EQU	576
@@ -950,6 +951,9 @@ UserMissing
 UserLongCommand
 	LD	HL,UserLongMessage
 	JR	UserErrorNoPath
+UserLongShellCommand
+	LD	HL,UserLongShellMessage
+	JR	UserErrorNoPath
 UserInvalidCommand
 	LD	HL,UserInvalidMessage
 	JR	UserErrorNoPath
@@ -969,8 +973,8 @@ UserError
 	DW	4,2,608,10
 	DB	1
 	DB	1
-	DW	280,3
-	DB	#1F,"User menu",0
+	DW	296,3
+	DB	#1F,"Error",0
 	DB	1
 	DW	284,61
 	DB	#80,"[ OK ]",0
@@ -1033,8 +1037,9 @@ UserMenuName	DB	"FN.MNU",0
 UserReadMessage	DB	"Cannot read user menu",0
 UserFormatMessage DB	"User menu has no usable entries or is damaged",0
 UserMissingMessage DB	"FN.MNU not found",0
-UserLongMessage	DB	"User menu command exceeds 128 bytes",0
-UserInvalidMessage DB	"Invalid user menu command",0
+UserLongMessage	DB	"Command exceeds 128 bytes",0
+UserLongShellMessage DB	"SYSTEM.EXE command exceeds 127 bytes",0
+UserInvalidMessage DB	"Invalid command",0
 UserPath	DW	0
 UserLocalPath	DS	264,0
 UserGlobalPath	DS	264,0
@@ -1066,14 +1071,33 @@ UserRowText	DS	76,0
 ; Extra scratch space allows quotes and CD whitespace to be stripped first.
 PrepareUserCommand
 	LD	HL,UserExpanded
-	CALL	UserSkipBlanks
-	LD	A,(HL)
+	CALL	ReadCommandToken
+	JP	C,UserInvalidCommand
+	JR	PrepareParsedCommand
+
+; Carry marks a shell command handled here, including a preparation error.
+; Leave external commands to the existing command-line executable search.
+PrepareTypedShellCommand
+	LD	HL,DOSinp
+	CALL	ReadCommandToken
+	JR	C,.external
+	CALL	UserIsShellCommand
+	RET	NZ
+	CALL	PrepareParsedCommand
+	SCF
+	RET
+.external
 	OR	A
-	JP	Z,UserInvalidCommand
+	RET
+
+ReadCommandToken
+	CALL	UserSkipBlanks
 	LD	(UserCommandStart),HL
 	CALL	UserProgramToken
-	JP	C,UserInvalidCommand
 	LD	(UserArguments),HL
+	RET
+
+PrepareParsedCommand
 	LD	HL,UserToken
 	LD	DE,UserCD
 	CALL	UserSamePath
@@ -1128,11 +1152,17 @@ PrepareUserCommand
 	CALL	UserFindProgram
 	JR	NC,.arguments
 .shell
-	LD	HL,ShellFile
+	LD	HL,ShellCommandFile
 	LD	DE,UserBuilt
 	CALL	CopyString
 	LD	HL,(UserCommandStart)
-	JR	.append
+	CALL	CopyString
+	LD	BC,ShellCommandMax+1
+	CALL	UserCheckLengthWithLimit
+	JP	NC,UserLongShellCommand
+	LD	A,MenuRunExe
+	EX	AF,AF'
+	JR	.store
 .batch
 	LD	HL,ShellFile
 	LD	DE,UserBuilt
@@ -1154,7 +1184,6 @@ PrepareUserCommand
 	JR	.ready
 .argsAtDE
 	LD	HL,(UserArguments)
-.append
 	CALL	CopyString
 .ready
 	LD	A,MenuRunExe
@@ -1162,6 +1191,7 @@ PrepareUserCommand
 	EX	AF,AF'
 	CALL	UserCheckLength
 	JP	NC,UserLongCommand
+.store
 	LD	HL,UserBuilt
 	LD	DE,UserPrepared
 	CALL	CopyString
@@ -1170,11 +1200,12 @@ PrepareUserCommand
 
 ; DE points to the terminator. Carry indicates that the length fits.
 UserCheckLength
+	LD	BC,MenuCommandMax+1
+UserCheckLengthWithLimit
 	EX	DE,HL
 	LD	DE,UserBuilt
 	OR	A
 	SBC	HL,DE
-	LD	BC,MenuCommandMax+1
 	OR	A
 	SBC	HL,BC
 	RET
@@ -1289,6 +1320,7 @@ UserIsShellCommand
 	RET
 
 UserShellCommands
+	DB	"CD",0,"CHDIR",0
 	DB	"DIR",0,"ECHO",0,"ECHO.",0,"PATH",0,"MD",0,"REN",0,"DEL",0
 	DB	"RD",0,"INFO",0,"SET",0,"TIME",0,"DATE",0,"VER",0,"CLS",0
 	DB	"MKDIR",0,"RENAME",0,"ERASE",0,"RMDIR",0,"HELP",0

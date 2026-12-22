@@ -211,6 +211,13 @@ RunDE1	INC	HL
 	CALL	C,DOSError
 	RET 
 RunDOSexe1
+	LD	DE,PrepareTypedShellCommand
+	LD	A,(HelpPg)
+	LD	C,PAGE1
+	CALL	Resident
+	JR	NC,.external
+	JP	RunPreparedCommand
+.external
 	ld	hl,WorkBuffer
 	push	hl
 	push	hl
@@ -735,7 +742,9 @@ InsHistory
 	RET 
 ;[]----------------------------------------------------------[]
 ShellFile:
-	db	"X:\\SYSTEM.EXE /C ",0	; шелл
+	db	"X:\\SYSTEM.EXE /C ",0	; Batch file
+ShellCommandFile:
+	db	"X:\\SYSTEM.EXE ",0	; One command
 BATExtension:
 	db	".BAT",0
 EXEExtension:
@@ -775,6 +784,7 @@ UserMenu
 	LD	A,(HelpPg)
 	LD	C,PAGE1
 	CALL	Resident
+RunPreparedCommand
 	OR	A
 	RET	Z
 	PUSH	AF

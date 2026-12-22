@@ -124,6 +124,7 @@ FirstInit
 	RST	10h
 	ADD	A,"A"
 	LD	(ShellFile),a			; fndosln.z80
+	LD	(ShellCommandFile),a
 	LD	C,#02
 	RST	#10
 	LD	HL,LeftPanel+BegPath
