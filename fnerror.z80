@@ -260,6 +260,14 @@ ErrorTab2
 	DEFW #8000
 ;--------------------------------------------------------------
 FileNFound
+	LD	HL,FileNFoundText
+	LD	DE,#011C
+	JR	FileNotFoundDialog
+MenuFileNFound
+	CALL	SetMouse
+	LD	HL,MenuFileNFoundText
+	LD	DE,#0114
+FileNotFoundDialog
 	CALL	MakeWindow
 	DEFB	#01
 	DEFW	#00E0,#0058
@@ -272,10 +280,6 @@ FileNFound
 	DEFW	#0056,#0003
 	DEFB	#1F
 	DEFB	"Error",0
-	DEFB	#01	;Text Line
-	DEFW	#003C,#0012
-	DEFB	#80
-	DEFB	"File not found",0
 	DEFB	#04	;UpRectan
 	DEFW	#003C,#001E
 	DEFW	#0048,#000E
@@ -284,7 +288,14 @@ FileNFound
 	DEFB	#80
 	DEFB	"Ok",0
 	DEFB	#00
+	LD	C,#6A
+	LD	A,#80
+	CALL	PrnTxtLnIFF
 	JP	ErrorLp
+FileNFoundText
+	DEFB	"File not found",0
+MenuFileNFoundText
+	DEFB	"FN.MNU not found",0
 ROOToverflow
 	CALL	MakeWindow
 	DEFB	#01

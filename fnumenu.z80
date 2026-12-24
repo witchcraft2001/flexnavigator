@@ -946,8 +946,10 @@ UserFormatError
 	LD	HL,UserFormatMessage
 	JR	UserErrorWithPath
 UserMissing
-	LD	HL,UserMissingMessage
-	JR	UserErrorNoPath
+	LD	DE,MenuFileNFound
+	LD	A,(FunctPg)
+	LD	C,PAGE1
+	JP	Resident
 UserLongCommand
 	LD	HL,UserLongMessage
 	JR	UserErrorNoPath
@@ -1036,7 +1038,6 @@ UserError
 UserMenuName	DB	"FN.MNU",0
 UserReadMessage	DB	"Cannot read user menu",0
 UserFormatMessage DB	"User menu has no usable entries or is damaged",0
-UserMissingMessage DB	"FN.MNU not found",0
 UserLongMessage	DB	"Command exceeds 128 bytes",0
 UserLongShellMessage DB	"SYSTEM.EXE command exceeds 127 bytes",0
 UserInvalidMessage DB	"Invalid command",0
