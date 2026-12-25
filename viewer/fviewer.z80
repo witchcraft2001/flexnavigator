@@ -3,6 +3,8 @@
 	ORG	#C000;,VIEWpg
 StartOfViewer
 LineBuffer=WorkBuffer+#300
+CodePageUTF8 EQU 3
+CodePageCount EQU 4
 ;[]==========================================================[]
 	JP	FileViewer
 	include	"version.inc"
@@ -14,6 +16,7 @@ FileViewer
 	SUB	A
 	LD	(ViewMode),A
 	LD	(ASCIIaddX),A
+	LD	(UTF8CacheCount),A
 	LD	HL,#0000
 	LD	(FileShift),HL
 	LD	(FileShift+2),HL
@@ -55,7 +58,7 @@ TViewLoop
 	CP	#3E
 	JP	Z,ChViewer	;Просмотр в HEX
         CP      #42
-        JP      Z,ChCodePage    ;Смена кодовой страницы WIN/DOS/KOI
+        JP      Z,ChCodePage    ; DOS / WIN / KOI / UTF8
 	CP	#41		; F7
 	JP	Z,PrintFile
 	CP	#54
@@ -147,13 +150,34 @@ ChViewer
 	XOR	#01
 	LD	(ViewMode),A
 	RET	NZ
+AlignTextShift
 	LD	HL,(FileShift)
 	LD	DE,(FileShift+2)
+	LD	A,H
+	OR	L
+	OR	D
+	OR	E
+	RET	Z
+	PUSH	HL
+	PUSH	DE
+	LD	BC,(FileLenght)
+	SBC	HL,BC
+	EX	DE,HL
+	LD	BC,(FileLenght+2)
+	SBC	HL,BC
+	POP	DE
+	POP	HL
+	JR	C,.withinFile
+	LD	HL,(FileLenght)
+	LD	DE,(FileLenght+2)
+	JR	.findRow
+.withinFile
 	INC	HL
 	LD	A,H
 	OR	L
 	JR	NZ,$+3
 	INC	DE
+.findRow
 	CALL	SearchUp
 	LD	(FileShift),HL
 	LD	(FileShift+2),DE
@@ -775,11 +799,11 @@ ASCIIm	DEFB	"F2 UnWrap",0
 	DEFW	#01E0,#00F2
 	DEFW	#0050,#000E
 	DEFB	#01	;Text Line
-	DEFW	#01F8,#00F5
+	DEFW	#01F4,#00F5
 	DEFB	#80
 	DEFB	"F8 "
 ASCIIenc
-	DEFB	"DOS",0
+	DEFB	"DOS ",0
 	DEFB	#04	;UpRectan
 	DEFW	#0230,#00F2
 	DEFW	#0050,#000E
@@ -795,11 +819,13 @@ WrapT
 	DEFB	"F2 Wrap  "
 
 EncDos
-        DEFB	"DOS"
+        DEFB	"DOS "
 EncWin
-        DEFB	"WIN"
+        DEFB	"WIN "
 EncKoi
-        DEFB	"KOI"
+        DEFB	"KOI "
+EncUTF8
+        DEFB	"UTF8"
 
 HEXstatus
 	CALL	MakeWindow
@@ -1225,14 +1251,15 @@ CodePage EQU    $-1
         LD      L,A
         LD      H,0
         ADD     HL,HL
-        ADD     A,L
-        LD      L,A
+        ADD     HL,HL
         LD      DE,EncDos
         ADD     HL,DE
         LD      DE,ASCIIenc
-        LD      BC,3
+        LD      BC,4
         LDIR
 	LD	A, (CodePage)
+	CP	CodePageUTF8
+	RET	Z
 	AND	A
 	JR	NZ,.next
 	LD	HL,0
@@ -1256,6 +1283,7 @@ ProcentTab
 	DEFS	505,0
 ;[]==========================================================[]
 	INCLUDE	"fvtext.z80";,#0C
+	INCLUDE	"fvutf8.z80"
 	INCLUDE	"fvhex.z80";,#0D
 	INCLUDE	"fvprn.z80";,#0E
 ;[]==========================================================[]

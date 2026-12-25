@@ -1,0 +1,483 @@
+; UTF-8 is decoded to the viewer's CP866 glyphs. File offsets stay in bytes.
+UTF8MaxColumns EQU #F0
+UTF8RowBytes EQU 4*UTF8MaxColumns+3+2 ; glyphs, BOM, and CRLF
+UTF8RowCache EQU WorkBuffer+#200
+	ASSERT low UTF8RowCache = 0
+	ASSERT UTF8RowCache+#100 <= LineBuffer
+
+PutUTF8line
+	PUSH	BC
+	CALL	ReadUTF8Row
+	POP	BC
+	RET	C
+	LD	HX,B
+	JP	PutLineDraw
+
+; Read the visual row starting at TempShift. Return the next byte offset in
+; TempShift and HL just past decoded text in LineBuffer. Carry means EOF.
+ReadUTF8Row
+	LD	HL,(FileLenght)
+	LD	BC,(TempShift)
+	OR	A
+	SBC	HL,BC
+	EX	DE,HL
+	LD	HL,(FileLenght+2)
+	LD	BC,(TempShift+2)
+	SBC	HL,BC
+	RET	C
+	LD	A,H
+	OR	L
+	JR	NZ,.fullBudget
+	LD	A,D
+	OR	E
+	SCF
+	RET	Z
+	JR	.budget
+.fullBudget
+	LD	DE,UTF8RowBytes
+.budget
+	PUSH	IX
+	PUSH	DE
+	POP	IX
+	IN	A,(PAGE1)
+	PUSH	AF
+	LD	HL,LineBuffer
+	CALL	InitFPages
+	LD	A,(ASCIImode)
+	OR	A
+	LD	C,#50
+	JR	Z,.skipBOM
+	LD	C,UTF8MaxColumns
+.skipBOM
+	LD	A,D
+	CP	#40
+	JR	NZ,.next
+	LD	A,E
+	OR	A
+	JR	NZ,.next
+	EXX
+	LD	A,E
+	EXX
+	OR	A
+	CALL	Z,SkipUTF8BOM
+.next
+	CALL	ReadUTF8Byte
+	JR	C,.end
+	CP	#0D
+	JR	Z,.afterCR
+	CP	#0A
+	JR	Z,.end
+	CP	#09
+	JR	Z,.tab
+	CALL	DecodeUTF8
+	LD	(HL),A
+	INC	L
+	LD	A,L
+	CP	C
+	JR	NZ,.next
+	JR	.full
+.tab
+	LD	(HL),#20
+	INC	L
+	LD	A,L
+	CP	C
+	JR	Z,.full
+	AND	7
+	JR	NZ,.tab
+	JR	.next
+.full
+	; A line ending immediately after the last column belongs to this row.
+	CALL	PeekUTF8Byte
+	JR	C,.end
+	CP	#0A
+	JR	Z,.consumeLF
+	CP	#0D
+	JR	NZ,.end
+	INC	DE
+	DEC	IX
+.afterCR
+	CALL	PeekUTF8Byte
+	JR	C,.end
+	CP	#0A
+	JR	NZ,.end
+.consumeLF
+	INC	DE
+.end
+	POP	AF
+	OUT	(PAGE1),A
+	CALL	GetFPages
+	POP	IX
+	OR	A
+	RET
+
+; The BOM can only be skipped at byte zero, where all three bytes fit in PAGE1.
+SkipUTF8BOM
+	LD	A,HX
+	OR	A
+	JR	NZ,.check
+	LD	A,LX
+	CP	3
+	RET	C
+.check
+	PUSH	HL
+	LD	H,D
+	LD	L,E
+	LD	A,(HL)
+	CP	#EF
+	JR	NZ,.done
+	INC	HL
+	LD	A,(HL)
+	CP	#BB
+	JR	NZ,.done
+	INC	HL
+	LD	A,(HL)
+	CP	#BF
+	JR	NZ,.done
+	INC	HL
+	EX	DE,HL
+	DEC	IX
+	DEC	IX
+	DEC	IX
+.done
+	POP	HL
+	RET
+
+ReadUTF8Byte
+	CALL	PeekUTF8Byte
+	RET	C
+	INC	DE
+	DEC	IX
+	RET
+PeekUTF8Byte
+	LD	A,HX
+	OR	LX
+	SCF
+	RET	Z
+	CALL	TestFPages
+	LD	A,(DE)
+	OR	A
+	RET
+
+; A continuation consumes only a byte in the range 80..BF. In particular, a
+; malformed sequence leaves subsequent ASCII and line endings for the caller.
+UTF8Continuation
+	CALL	PeekUTF8Byte
+	RET	C
+	BIT	7,A
+	SCF
+	RET	Z
+	BIT	6,A
+	RET	NZ
+	INC	DE
+	DEC	IX
+	AND	#3F
+	RET
+
+; A is the first byte, already consumed. Return one CP866 glyph.
+DecodeUTF8
+	CP	#80
+	RET	C
+	CP	#C2
+	JR	C,.replacement
+	CP	#F5
+	JR	NC,.replacement
+	CP	#F0
+	JR	NC,.nonBMP
+	PUSH	BC
+	PUSH	HL
+	LD	H,0
+	LD	BC,#0100
+	CP	#E0
+	JR	C,.twoBytes
+	LD	BC,#0208		; three-byte sequences start at U+0800
+	AND	#0F
+	JR	.start
+.twoBytes
+	AND	#1F
+.start
+	LD	L,A
+.continuation
+	CALL	UTF8Continuation
+	JR	C,.invalid
+	ADD	HL,HL
+	ADD	HL,HL
+	ADD	HL,HL
+	ADD	HL,HL
+	ADD	HL,HL
+	ADD	HL,HL
+	OR	L
+	LD	L,A
+	DJNZ	.continuation
+	LD	A,H
+	CP	C
+	JR	C,.invalid
+	CALL	UTF8ToGlyph
+	JR	.decoded
+.invalid
+	LD	A,"?"
+.decoded
+	POP	HL
+	POP	BC
+	RET
+.nonBMP
+	CALL	UTF8Continuation
+	JR	C,.replacement
+	CALL	UTF8Continuation
+	JR	C,.replacement
+	CALL	UTF8Continuation
+.replacement
+	LD	A,"?"
+	RET
+
+UTF8ToGlyph
+	LD	A,H
+	CP	#04
+	JR	Z,.cyrillic
+	CP	#25
+	JR	Z,.boxDrawing
+.lookup
+	LD	BC,UTF8Extra
+.entry
+	LD	A,(BC)
+	CP	#FF
+	JR	Z,.missing
+	INC	BC
+	CP	H
+	LD	A,(BC)
+	INC	BC
+	JR	NZ,.next
+	CP	L
+	JR	NZ,.next
+	LD	A,(BC)
+	RET
+.next
+	INC	BC
+	JR	.entry
+.cyrillic
+	LD	A,L
+	CP	#10
+	JR	C,.lookup
+	CP	#40
+	JR	NC,.lastLetters
+	ADD	A,#70			; А..Я and а..п
+	RET
+.lastLetters
+	CP	#50
+	JR	NC,.lookup
+	ADD	A,#A0			; р..я
+	RET
+.boxDrawing
+	LD	A,L
+	PUSH	HL
+	LD	HL,UTF8BoxDrawing
+	LD	BC,UTF8BoxEnd-UTF8BoxDrawing
+	CPIR
+	POP	HL
+	JR	NZ,.lookup
+	LD	A,#DF
+	SUB	C
+	RET
+.missing
+	LD	A,"?"
+	RET
+
+; Low bytes in the U+25xx block, in CP866 order from B0 through DF.
+UTF8BoxDrawing
+	DB #91,#92,#93,#02,#24,#61,#62,#56,#55,#63,#51,#57,#5D,#5C,#5B,#10
+	DB #14,#34,#2C,#1C,#00,#3C,#5E,#5F,#5A,#54,#69,#66,#60,#50,#6C,#67
+	DB #68,#64,#65,#59,#58,#52,#53,#6B,#6A,#18,#0C,#88,#84,#8C,#90,#80
+UTF8BoxEnd
+
+; Unicode high byte, low byte, display glyph.
+UTF8Extra
+	DB #04,#01,#F0, #04,#51,#F1, #04,#04,#F2, #04,#54,#F3
+	DB #04,#07,#F4, #04,#57,#F5, #04,#0E,#F6, #04,#5E,#F7
+	DB #00,#B0,#F8, #22,#19,#F9, #00,#B7,#FA, #22,#1A,#FB
+	DB #21,#16,#FC, #00,#A4,#FD, #25,#A0,#FE, #00,#A0,#FF
+	DB #20,#13,"-", #20,#14,"-", #20,#18,#27, #20,#19,#27
+	DB #20,#1C,#22, #20,#1D,#22
+	DB #FF
+
+SearchUTF8Down
+	LD	(TempShift),HL
+	LD	(TempShift+2),DE
+	CALL	ReadUTF8Row
+	LD	HL,(TempShift)
+	LD	DE,(TempShift+2)
+	RET
+
+; Locate the preceding physical line, then replay its visual rows with the
+; same decoder and column limits used for drawing. Input and output are DE:HL.
+SearchUTF8Up
+	LD	A,H
+	OR	L
+	OR	D
+	OR	E
+	SCF
+	RET	Z
+	LD	(UTF8UpTarget),HL
+	LD	(UTF8UpTarget+2),DE
+	CALL	UTF8CachedPrevious
+	RET	NC
+	XOR	A
+	LD	(UTF8CacheCount),A
+	LD	BC,(TempShift)
+	PUSH	BC
+	LD	BC,(TempShift+2)
+	PUSH	BC
+	LD	A,H
+	OR	L
+	JR	NZ,.prevOffset
+	DEC	DE
+.prevOffset
+	DEC	HL
+	LD	(TempShift),HL
+	LD	(TempShift+2),DE
+	IN	A,(PAGE1)
+	PUSH	AF
+	CALL	InitFPages
+	LD	A,(DE)
+	CP	#0D
+	JR	Z,.previous
+	CP	#0A
+	JR	NZ,.scan
+	CALL	UTF8PrevByte
+	JR	C,.physicalStart
+	LD	A,(DE)
+	CP	#0D
+	JR	NZ,.scan
+.previous
+	CALL	UTF8PrevByte
+	JR	C,.physicalStart
+.scan
+	LD	A,(DE)
+	CP	#0D
+	JR	Z,.afterNewline
+	CP	#0A
+	JR	NZ,.previous
+.afterNewline
+	INC	DE
+.physicalStart
+	POP	AF
+	OUT	(PAGE1),A
+	CALL	GetFPages
+.visualRow
+	LD	HL,(TempShift)
+	LD	DE,(TempShift+2)
+	PUSH	HL
+	PUSH	DE
+	CALL	UTF8RememberRow
+	CALL	ReadUTF8Row
+	JR	NC,.compare
+	OR	A
+	JR	.rowFound
+.compare
+	LD	HL,(TempShift)
+	LD	BC,(UTF8UpTarget)
+	OR	A
+	SBC	HL,BC
+	LD	HL,(TempShift+2)
+	LD	BC,(UTF8UpTarget+2)
+	SBC	HL,BC
+.rowFound
+	POP	DE
+	POP	HL
+	JR	C,.visualRow
+	POP	BC
+	LD	(TempShift+2),BC
+	POP	BC
+	LD	(TempShift),BC
+	OR	A
+	RET
+
+; Step back within the active file mapping, or return carry at byte zero.
+UTF8PrevByte
+	DEC	DE
+	BIT	6,D
+	JR	Z,.page
+	OR	A
+	RET
+.page
+	EXX
+	LD	A,E
+	OR	A
+	JR	Z,.start
+	DEC	E
+	LD	A,(DE)
+	OUT	(PAGE1),A
+	EXX
+	SET	6,D
+	RET
+.start
+	EXX
+	INC	DE
+	SCF
+	RET
+
+; Keep recent consecutive starts when replaying a long physical line. The
+; oldest cached row has no predecessor here and is excluded from the lookup.
+UTF8CachedPrevious
+	LD	A,(UTF8CacheCount)
+	CP	2
+	RET	C
+	DEC	A
+	LD	B,A
+	PUSH	IX
+	LD	HX,high UTF8RowCache
+	LD	A,(UTF8CacheNext)
+.find
+	SUB	4
+	LD	LX,A
+	LD	C,A
+	LD	A,(IX+0)
+	CP	L
+	JR	NZ,.next
+	LD	A,(IX+1)
+	CP	H
+	JR	NZ,.next
+	LD	A,(IX+2)
+	CP	E
+	JR	NZ,.next
+	LD	A,(IX+3)
+	CP	D
+	JR	Z,.found
+.next
+	LD	A,C
+	DJNZ	.find
+	POP	IX
+	SCF
+	RET
+.found
+	LD	A,C
+	SUB	4
+	LD	LX,A
+	LD	L,(IX+0)
+	LD	H,(IX+1)
+	LD	E,(IX+2)
+	LD	D,(IX+3)
+	POP	IX
+	OR	A
+	RET
+
+UTF8RememberRow
+	PUSH	IX
+	LD	HX,high UTF8RowCache
+	LD	A,(UTF8CacheNext)
+	LD	LX,A
+	LD	(IX+0),L
+	LD	(IX+1),H
+	LD	(IX+2),E
+	LD	(IX+3),D
+	POP	IX
+	ADD	A,4
+	LD	(UTF8CacheNext),A
+	LD	HL,UTF8CacheCount
+	LD	A,(HL)
+	CP	64
+	RET	Z
+	INC	(HL)
+	RET
+
+UTF8UpTarget DS 4,0
+UTF8CacheCount DB 0
+UTF8CacheNext DB 0

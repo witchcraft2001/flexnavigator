@@ -54,6 +54,9 @@ FASCIIe	LD	HL,(TempShift)
 	RET 
 ;Процедура печати тек.строки в буфер и на экран
 PutASCIIline
+	LD	A,(CodePage)
+	CP	CodePageUTF8
+	JP	Z,PutUTF8line
 	LD	HX,B
 	LD	A,(ASCIImode)
 	OR	A
@@ -137,6 +140,7 @@ PutLnExit
 	POP	AF
 	OUT	(PAGE1),A
 	CALL	GetFPages
+PutLineDraw
 	LD	A,(ASCIImode)
 	OR	A
 	JR	NZ,PutLineUWR
@@ -240,12 +244,19 @@ SpaceRight
 ChCodePage
 	LD	HL,ViewerBegin
 	EX	(SP),HL
-        LD      A,(CodePage)
-        INC     A
-        CP      3
-        JR      C,.no
-        XOR     A
-.no     LD      (CodePage), A
+	LD	A,(CodePage)
+	LD	B,A
+	INC	A
+	CP	CodePageCount
+	JR	C,.store
+	XOR	A
+.store
+	LD	(CodePage),A
+	CP	CodePageUTF8
+	JP	Z,AlignTextShift
+	LD	A,B
+	CP	CodePageUTF8
+	JP	Z,AlignTextShift
 	RET
 ;[]==========================================================[]
 ChASCIImode
@@ -254,10 +265,16 @@ ChASCIImode
 	LD	A,(ASCIImode)
 	XOR	#01
 	LD	(ASCIImode),A
-	RET	Z
+	JR	Z,.align
 	SUB	A
 	LD	(ASCIIaddX),A
-	RET 
+.align
+	XOR	A
+	LD	(UTF8CacheCount),A
+	LD	A,(CodePage)
+	CP	CodePageUTF8
+	JP	Z,AlignTextShift
+	RET
 ;[]----------------------------------------------------------[]
 ScrollLeft
 	LD	A,(ASCIImode)
@@ -528,6 +545,9 @@ TEndFl1	PUSH	BC
 	RET 
 ;[]==========================================================[]
 SearchUp
+	LD	A,(CodePage)
+	CP	CodePageUTF8
+	JP	Z,SearchUTF8Up
 	LD	B,#F0
 	LD	A,D
 	OR	E
@@ -652,6 +672,9 @@ SrchUpEx0
 	RET 
 ;[]----------------------------------------------------------[]
 SearchDown
+	LD	A,(CodePage)
+	CP	CodePageUTF8
+	JP	Z,SearchUTF8Down
 	LD	(SrchHL+1),HL
 	LD	(SrchDE+1),DE
 	LD	A,(ASCIImode)
