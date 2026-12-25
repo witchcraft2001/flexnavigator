@@ -776,7 +776,7 @@ UserMenu
 	LD	A,(FunctPg)
 	OUT	(PAGE1),A
 	LD	HL,FlexDIRECTORY
-	LD	DE,WorkBuffer+#200
+	LD	DE,UserAppDirectory
 	CALL	CopyString
 	POP	AF
 	OUT	(PAGE1),A

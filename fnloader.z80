@@ -65,6 +65,8 @@ EntryExec:	DI
 		LD	C, 0x13
 		RST	0x10
 		JP	C, .disk_error
+		; Capture the executable path before FN uses the PSP area as scratch.
+		CALL	.SaveAppDirectory
 		; LD	HL, 0xffff-(FNFuncEnd-FNFunc)		;Распаковка FNFUNCT
 		; LD	DE, 0xC000
 		; call	UnHrust
@@ -141,6 +143,45 @@ EntryExec:	DI
 		LD	BC, 0x0005
 		LDIR
 		JP	EntryPoint
+
+.SaveAppDirectory:
+		IN	A, (PAGE1)
+		PUSH	AF
+		LD	A, (.FPg)
+		OUT	(PAGE1), A
+		LD	HL, FlexDIRECTORY
+		LD	BC, 0x0247		; APPINFO: full executable name
+		RST	0x10
+		JR	C, .noDirectory
+		LD	HL, FlexDIRECTORY+1
+		LD	A, (HL)
+		CP	":"
+		JR	NZ, .noDirectory
+		INC	HL
+		LD	A, (HL)
+		CP	"\\"
+		JR	NZ, .noDirectory
+		LD	B, 254
+.scanPath:
+		LD	A, (HL)
+		INC	HL
+		CP	"\\"
+		JR	NZ, .checkEnd
+		LD	D, H
+		LD	E, L
+.checkEnd:
+		OR	A
+		JR	Z, .endPath
+		DJNZ	.scanPath
+.noDirectory:
+		LD	DE, FlexDIRECTORY
+.endPath:
+		XOR	A
+		LD	(DE), A
+		POP	AF
+		OUT	(PAGE1), A
+		RET
+
 .disk_error:
 		PUSH	AF
 		LD	A, (.hMem)		; free memory

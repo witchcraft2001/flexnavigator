@@ -355,7 +355,6 @@ ReadPanelEntry
 ; DE is the destination and returns pointing at the terminator.
 CopyPanelPath
 	CALL	GetPanelPath
-CopyDirectoryPath
 	CALL	CopyString
 	DEC	HL
 	DEC	HL

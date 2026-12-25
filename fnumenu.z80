@@ -21,8 +21,9 @@ MenuChangeDir	EQU	2
 	; The File window is closed before saving this background in BuffPg1–4.
 	ASSERT (MenuMaxWidth/2)*(MenuMaxBody+MenuFrameHeight) < 4*#4000
 
-; These buffers are used after the executable directory cache is no longer
-; needed. The prepared command overlaps only unused space in UserBuilt.
+; The startup directory is needed only until UserGlobalPath is built.
+UserAppDirectory EQU	WorkBuffer+#200
+; The prepared command overlaps only unused space in UserBuilt.
 UserBuilt	EQU	WorkBuffer
 UserPrepared	EQU	WorkBuffer+#100
 UserSearchInfo	EQU	WorkBuffer+#300
@@ -32,6 +33,16 @@ UserGlyphWidths	EQU	UserSearchInfo
 	ASSERT UserPrepared+MenuCommandMax < UserSearchInfo
 
 UserMenuR
+	; Move the saved path into HelpPg before any file operations.
+	LD	HL,UserAppDirectory
+	LD	DE,UserGlobalPath
+	CALL	CopyString
+	LD	A,(UserGlobalPath)
+	OR	A
+	JR	Z,.object
+	LD	HL,UserMenuName
+	CALL	CopyString
+.object
 	LD	HL,UserObject
 	LD	(HL),0
 	BIT	1,(IY+ViewFlg)
@@ -69,14 +80,9 @@ UserMenuOpen
 	JR	NC,.read
 	CP	3				; DSS file not found
 	JP	NZ,UserReadError
-	LD	HL,WorkBuffer+#200		; cached directory of FN.EXE
-	LD	A,(HL)
+	LD	A,(UserGlobalPath)
 	OR	A
 	JP	Z,UserMissing
-	LD	DE,UserGlobalPath
-	CALL	CopyDirectoryPath
-	LD	HL,UserMenuName
-	CALL	CopyString
 	LD	HL,UserLocalPath
 	LD	DE,UserGlobalPath
 	CALL	UserSamePath
@@ -124,7 +130,7 @@ UserFold
 	OR	1
 	RET
 
-; Compare normalized directory prefixes case-insensitively.
+; Compare the two absolute menu paths case-insensitively.
 UserSamePath
 	PUSH	DE
 .loop
@@ -335,6 +341,9 @@ UserMenuWindow
 	CALL	UserSelectForward
 	LD	(UserSelected),A
 	CALL	UserMouseReset
+	LD	HL,#FFFF
+	LD	(UserMouseX),HL
+	LD	(UserMouseY),HL
 	LD	HL,UserHotkeys
 	LD	DE,UserHotkeys+1
 	LD	BC,MenuRows-1
@@ -875,8 +884,13 @@ UserClick
 	LD	(UserMouseDown),A
 	LD	A,C
 	OR	A
+	PUSH	AF
+	CALL	UserMouseMoved
+	JR	NZ,.hit
+	POP	AF
 	RET	Z
 	PUSH	AF
+.hit
 	LD	BC,(UserMenuWindow.left)
 	OR	A
 	SBC	HL,BC
@@ -895,8 +909,6 @@ UserClick
 	CP	(HL)
 	JR	NC,.outside
 	POP	BC
-	BIT	0,B
-	JR	Z,.wait
 	SUB	MenuBodyTop
 	JR	C,.reset
 	LD	HL,UserRowStep
@@ -911,32 +923,59 @@ UserClick
 	LD	HL,UserRows
 	CP	(HL)
 	JR	NC,.reset
+	PUSH	BC
 	PUSH	AF
 	CALL	UserRecord
 	LD	A,D
 	OR	E
 	JR	Z,.separator
 	POP	AF
+	CALL	UserRedrawSelection
+	POP	BC
+	BIT	0,B
+	JR	Z,.wait
+	LD	A,(UserSelected)
 	LD	HL,UserMouseRow
 	CP	(HL)
 	JR	Z,.execute
 	LD	(HL),A
-	CALL	UserRedrawSelection
 	JR	.wait
 .separator
 	POP	AF
+	POP	BC
 .reset
-	CALL	UserMouseReset
+	BIT	0,B
+	CALL	NZ,UserMouseReset
 .wait
 	XOR	A
 	RET
 .outside
 	POP	AF
-	LD	A,1
 	OR	A
 	RET
 .execute
 	SCF
+	RET
+
+; A stationary pointer must not take the selection back from the keyboard.
+UserMouseMoved
+	LD	BC,(UserMouseX)
+	LD	A,H
+	CP	B
+	JR	NZ,.save
+	LD	A,L
+	CP	C
+	JR	NZ,.save
+	LD	BC,(UserMouseY)
+	LD	A,D
+	CP	B
+	JR	NZ,.save
+	LD	A,E
+	CP	C
+	RET	Z
+.save
+	LD	(UserMouseX),HL
+	LD	(UserMouseY),DE
 	RET
 
 UserReadError
@@ -1057,6 +1096,8 @@ UserItems	DB	0
 UserSelected	DB	0
 UserMouseRow	DB	0
 UserMouseDown	DB	0
+UserMouseX	DW	0
+UserMouseY	DW	0
 UserRowStep	DB	0
 UserPaintY	DB	0
 UserLabelKey	DB	0
